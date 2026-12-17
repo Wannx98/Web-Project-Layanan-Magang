@@ -33,20 +33,25 @@ class User extends Authenticatable
     }
 
     // Relasi ke profil mahasiswa
-    public function mahasiswa()
+    public function mahasiswa(): HasOne
     {
         return $this->hasOne(Mahasiswa::class, 'user_id', 'id');
     }
 
     // Relasi ke profil dosen
-    public function dosen()
+    public function dosen(): HasOne
     {
         return $this->hasOne(Dosen::class, 'user_id', 'id');
     }
 
     // Relasi ke profil admin
-    public function adminProdi()
+    public function adminProdi(): HasOne
     {
         return $this->hasOne(AdminProdi::class, 'user_id', 'id');
+    }
+    // Relasi ke Akun instansi
+    public function instansi(): HasOne
+    {
+        return $this->hasOne(Instansi::class, 'user_id', 'id');
     }
 }

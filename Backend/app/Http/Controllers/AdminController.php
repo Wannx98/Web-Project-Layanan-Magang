@@ -6,6 +6,8 @@ use Illuminate\Http\Request;
 use App\Models\User;
 use App\Models\Dosen;
 use App\Models\Mahasiswa;
+use App\Models\ProgramMagang;
+use App\Models\Instansi;
 use Illuminate\Support\Facades\DB;
 
 class AdminController extends Controller
@@ -86,6 +88,99 @@ class AdminController extends Controller
             'data' => $mahasiswa,
         ], 200);
     }
+    public function createProgramMagang(Request $request)
+    {
+        $validated = $request->validate([
+            'id_instansi' => 'required|exists:instansi,id_instansi',
+            'nama_program' => 'required|string|max:150',
+            'deskripsi_pekerjaan' => 'nullable|string',
+            'periode_mulai' => 'nullable|date',
+            'periode_selesai' => 'nullable|date|after_or_equal:periode_mulai',
+            'persyaratan' => 'nullable|string',
+            'link_rekrutmen' => 'nullable|url|max:500',
+        ]);
 
+        $program = ProgramMagang::create([
+            'id_instansi' => $validated['id_instansi'],
+            'nama_program' => $validated['nama_program'],
+            'deskripsi_pekerjaan' => $validated['deskripsi_pekerjaan'] ?? null,
+            'periode_mulai' => $validated['periode_mulai'] ?? null,
+            'periode_selesai' => $validated['periode_selesai'] ?? null,
+            'persyaratan' => $validated['persyaratan'] ?? null,
+            'link_rekrutmen' => $validated['link_rekrutmen'] ?? null,
 
-}
+            // Program dibuat langsung oleh Admin
+            'status_program' => 'AKTIF',
+            'sumber_program' => 'ADMIN',
+            'status_pengajuan' => 'DISETUJUI',
+        ]);
+
+        return response()->json([
+            'message' => 'Program Magang berhasil dibuat dan diterbitkan!',
+            'data' => $program->load('instansi:id_instansi,nama_instansi'),
+        ], 201);
+    }
+    public function daftarProgramMagang()
+    {
+        $program = ProgramMagang::with([
+            'instansi:id_instansi,nama_instansi'
+        ])
+        ->orderBy('id_program', 'desc')
+        ->get();
+
+        return response()->json([
+            'message' => 'Berhasil mengambil seluruh daftar program magang!',
+            'total' => $program->count(),
+            'data' => $program,
+        ], 200);
+    }
+    public function reviewProgramMagang(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'status_pengajuan' => 'required|in:DISETUJUI,DITOLAK',
+            'catatan_admin' => 'nullable|string',
+        ]);
+
+        $program = ProgramMagang::find($id);
+
+        if (!$program) {
+            return response()->json([
+                'message' => 'Program magang tidak ditemukan!',
+            ], 404);
+        }
+
+        // Hanya proposal dari Instansi yang bisa diverifikasi
+        if ($program->sumber_program !== 'INSTANSI') {
+            return response()->json([
+                'message' => 'Program ini bukan pengajuan dari Instansi!',
+            ], 422);
+        }
+
+        // Program yang sudah diperiksa tidak bisa diperiksa ulang
+        if ($program->status_pengajuan !== 'MENUNGGU') {
+            return response()->json([
+                'message' => 'Program ini sudah pernah diperiksa!',
+            ], 422);
+        }
+
+        $admin = $request->user()->adminProdi;
+
+        if (!$admin) {
+            return response()->json([
+                'message' => 'Profil Admin Prodi tidak ditemukan!',
+            ], 403);
+        }
+
+        $program->update([
+            'status_pengajuan' => $validated['status_pengajuan'],
+            'catatan_admin' => $validated['catatan_admin'] ?? null,
+            'id_admin_pemeriksa' => $admin->id_admin,
+        ]);
+
+        return response()->json([
+            'message' => 'Program magang berhasil diperiksa!',
+            'data' => $program->load('instansi:id_instansi,nama_instansi'),
+        ], 200);
+    }
+
+}   

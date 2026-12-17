@@ -85,3 +85,19 @@ Route::middleware(['auth:sanctum', 'role:admin'])->get(
     '/admin/mahasiswa-dpa',
     [AdminController::class, 'daftarMahasiswaDpa']
 );
+
+        // Admin membuat program magang
+Route::middleware(['auth:sanctum', 'role:admin'])->post(
+    '/admin/program-magang',
+    [AdminController::class, 'createProgramMagang']
+);
+        //Admin Get list program magang
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/program-magang',
+    [AdminController::class, 'daftarProgramMagang']
+);
+        //Admin review Program magang
+Route::middleware(['auth:sanctum', 'role:admin'])->put(
+    '/admin/program-magang/{id}/review',
+    [AdminController::class, 'reviewProgramMagang']
+);

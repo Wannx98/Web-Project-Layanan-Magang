@@ -23,8 +23,15 @@ class ProgramMagang extends Model
         'persyaratan',
         'link_rekrutmen',
         'status_program',
+
+        // Informasi sumber dan persetujuan program
+        'sumber_program',
+        'status_pengajuan',
+        'id_admin_pemeriksa',
+        'catatan_admin',
     ];
-     public function instansi(): BelongsTo
+
+    public function instansi(): BelongsTo
     {
         return $this->belongsTo(
             Instansi::class,
@@ -32,7 +39,8 @@ class ProgramMagang extends Model
             'id_instansi'
         );
     }
-     public function pengajuanMagangs(): HasMany
+
+    public function pengajuanMagangs(): HasMany
     {
         return $this->hasMany(
             PengajuanMagang::class,
@@ -40,13 +48,13 @@ class ProgramMagang extends Model
             'id_program'
         );
     }
+
     public function rekomendasiAis(): HasMany
     {
-    return $this->hasMany(
-        RekomendasiAi::class,
-        'id_program',
-        'id_program'
+        return $this->hasMany(
+            RekomendasiAi::class,
+            'id_program',
+            'id_program'
         );
     }
 }
-
