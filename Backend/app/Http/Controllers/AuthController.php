@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\User;
 use App\Models\Mahasiswa;
+use App\Models\Instansi;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
@@ -43,6 +44,43 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Registrasi mahasiswa berhasil!'
+        ], 201);
+    }
+    public function registerInstansi(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email',
+            'password' => 'required|string|min:8',
+            'nama_instansi' => 'required|string|max:150',
+            'alamat' => 'nullable|string|max:300',
+            'website' => 'nullable|url|max:250',
+            'kontak_email' => 'nullable|email|max:150',
+        ]);
+
+        $instansi = DB::transaction(function () use ($validated) {
+
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => $validated['password'],
+                'role' => 'instansi',
+            ]);
+
+            $instansi = Instansi::create([
+                'user_id' => $user->id,
+                'nama_instansi' => $validated['nama_instansi'],
+                'alamat' => $validated['alamat'] ?? null,
+                'website' => $validated['website'] ?? null,
+                'kontak_email' => $validated['kontak_email'] ?? null,
+            ]);
+
+            return $instansi;
+        });
+
+        return response()->json([
+            'message' => 'Registrasi Instansi berhasil!',
+            'data' => $instansi,
         ], 201);
     }
     public function login(Request $request)

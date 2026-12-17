@@ -17,8 +17,10 @@ Route::get('/tes', function () {
 Route::get('/program-magang', [ProgramMagangController::class, 'index']);
 
 // Regist Login logout and display user info API
-
+    //Mahasiswa regist
 Route::post('/register', [AuthController::class, 'register']);
+    //instansi regist
+Route::post('/register-instansi', [AuthController::class, 'registerInstansi']);
 
 Route::post('/login', [AuthController::class, 'login']);
 
