@@ -7,6 +7,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\DosenController;
 use App\Http\Controllers\MahasiswaController;
+use App\Http\Controllers\InstansiController;
 
 Route::get('/tes', function () {
     return response()->json([
@@ -61,6 +62,30 @@ Route::middleware(['auth:sanctum', 'role:dosen'])->get(
     '/dosen/mahasiswa-bimbingan',
     [DosenController::class, 'mahasiswaBimbingan']
 );
+
+    //Instansi 
+
+        //pengajuan progrram magang
+Route::middleware(['auth:sanctum', 'role:instansi'])->post(
+    '/instansi/program-magang',
+    [InstansiController::class, 'ajukanProgramMagang']
+);
+        //daftar ppengajuan
+Route::middleware(['auth:sanctum', 'role:instansi'])->get(
+    '/instansi/program-magang',
+    [InstansiController::class, 'daftarProgramSaya']
+);
+        //edit program magang
+Route::middleware(['auth:sanctum', 'role:instansi'])->put(
+    '/instansi/program-magang/{id}',
+    [InstansiController::class, 'updateProgramMagang']
+);
+        //Hapus program magang
+Route::middleware(['auth:sanctum', 'role:instansi'])->delete(
+    '/instansi/program-magang/{id}',
+    [InstansiController::class, 'hapusProgramMagang']
+);
+
 
      //Admin
 Route::middleware(['auth:sanctum', 'role:admin'])->get('/admin/dashboard', function (Request $request) {
