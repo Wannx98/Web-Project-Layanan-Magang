@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AdminProdi extends Model
 {
@@ -19,6 +20,7 @@ class AdminProdi extends Model
         'email',
         'prodi',
     ];
+
     public function screenings(): HasMany
     {
         return $this->hasMany(
@@ -27,17 +29,18 @@ class AdminProdi extends Model
             'id_admin'
         );
     }
+
     public function pengajuanKonversis(): HasMany
     {
-    return $this->hasMany(
-        PengajuanKonversi::class,
-        'id_admin_pemeriksa',
-        'id_admin'
+        return $this->hasMany(
+            PengajuanKonversi::class,
+            'id_admin_pemeriksa',
+            'id_admin'
         );
     }
-    public function user()
+
+    public function user(): BelongsTo
     {
-    return $this->belongsTo(User::class, 'user_id', 'id');
+        return $this->belongsTo(User::class, 'user_id', 'id');
     }
-    
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\RekomendasiAiService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class RekomendasiAiController extends Controller
@@ -19,7 +20,11 @@ class RekomendasiAiController extends Controller
     public function generate(Request $request): JsonResponse
     {
         $request->validate([
-            'id_program' => ['required', 'integer', 'exists:program_magang,id_program'],
+            'id_program' => [
+                'required',
+                'integer',
+                'exists:program_magang,id_program',
+            ],
         ]);
 
         $mahasiswa = $request->user()->mahasiswa;
@@ -40,6 +45,9 @@ class RekomendasiAiController extends Controller
                 'message' => 'Rekomendasi berhasil dibuat.',
                 'data' => $hasil,
             ], 201);
+
+        } catch (ValidationException $e) {
+            throw $e;
 
         } catch (Throwable $e) {
             report($e);
