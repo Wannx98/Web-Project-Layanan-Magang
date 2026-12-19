@@ -162,6 +162,23 @@ Route::middleware(['auth:sanctum', 'role:admin'])->put(
     [AdminMataKuliahController::class, 'update']
 );
 
+// Admin: melihat daftar pengajuan CPMK
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/pengajuan-cpmk',
+    [AdminMataKuliahController::class, 'pengajuanCpmk']
+);
+
+// Admin: melihat detail pengajuan CPMK
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/pengajuan-cpmk/{id}',
+    [AdminMataKuliahController::class, 'showPengajuanCpmk']
+);
+
+// Admin: menyetujui atau menolak pengajuan CPMK
+Route::middleware(['auth:sanctum', 'role:admin'])->put(
+    '/admin/pengajuan-cpmk/{id}/review',
+    [AdminMataKuliahController::class, 'reviewCpmk']
+);
 //====================AII SECTION==============================================
 
     // Mahasiswa - Generate rekomendasi AI
