@@ -17,7 +17,9 @@ class MataKuliah extends Model
         'kode_mk',
         'nama_mk',
         'sks',
+        'semester',
         'prodi',
+        'status_data',
     ];
     public function cpmks(): HasMany
     {

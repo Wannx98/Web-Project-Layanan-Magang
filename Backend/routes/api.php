@@ -8,6 +8,8 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\DosenController;
 use App\Http\Controllers\MahasiswaController;
 use App\Http\Controllers\InstansiController;
+use App\Http\Controllers\RekomendasiAiController;
+use App\Http\Controllers\AdminMataKuliahController;
 
 Route::get('/tes', function () {
     return response()->json([
@@ -63,7 +65,23 @@ Route::middleware(['auth:sanctum', 'role:dosen'])->get(
     [DosenController::class, 'mahasiswaBimbingan']
 );
 
-    //Instansi 
+    //Add cpmk to matkul
+Route::middleware(['auth:sanctum', 'role:dosen'])->post(
+    '/dosen/mata-kuliah/{id}/cpmk',
+    [DosenController::class, 'storeCpmk']
+);
+    //Edit cpmk
+Route::middleware(['auth:sanctum', 'role:dosen'])->put(
+    '/dosen/cpmk/{id}',
+    [DosenController::class, 'updateCpmk']
+);
+    //Delete cpmk
+Route::middleware(['auth:sanctum', 'role:dosen'])->delete(
+    '/dosen/cpmk/{id}',
+    [DosenController::class, 'deleteCpmk']
+);
+
+    //==================Instansi ===================================
 
         //pengajuan progrram magang
 Route::middleware(['auth:sanctum', 'role:instansi'])->post(
@@ -87,7 +105,7 @@ Route::middleware(['auth:sanctum', 'role:instansi'])->delete(
 );
 
 
-     //Admin
+     //===================================Admin SECTION================================================================================
 Route::middleware(['auth:sanctum', 'role:admin'])->get('/admin/dashboard', function (Request $request) {
     return response()->json([
         'message' => 'Selamat datang Admin!',
@@ -127,4 +145,27 @@ Route::middleware(['auth:sanctum', 'role:admin'])->get(
 Route::middleware(['auth:sanctum', 'role:admin'])->put(
     '/admin/program-magang/{id}/review',
     [AdminController::class, 'reviewProgramMagang']
+);
+    // Admin - Manajemen Mata Kuliah
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/mata-kuliah',
+    [AdminMataKuliahController::class, 'index']
+);
+    //Admin show detail per matkul
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/mata-kuliah/{id}',
+    [AdminMataKuliahController::class, 'show']
+);
+   // Update matkul
+Route::middleware(['auth:sanctum', 'role:admin'])->put(
+    '/admin/mata-kuliah/{id}',
+    [AdminMataKuliahController::class, 'update']
+);
+
+//====================AII SECTION==============================================
+
+    // Mahasiswa - Generate rekomendasi AI
+Route::middleware(['auth:sanctum', 'role:mahasiswa'])->post(
+    '/mahasiswa/rekomendasi-ai',
+    [RekomendasiAiController::class, 'generate']
 );
