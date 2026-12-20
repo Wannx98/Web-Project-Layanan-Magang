@@ -37,4 +37,12 @@ class Screening extends Model
         'id_admin'
         );
     }
+    public function dosen(): BelongsTo
+    {
+        return $this->belongsTo(
+            Dosen::class,
+            'id_dosen',
+            'id_dosen'
+        );
+    }
 }

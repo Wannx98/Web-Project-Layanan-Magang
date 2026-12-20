@@ -23,6 +23,16 @@ class PengajuanMagang extends Model
         'status',
         'catatan_mahasiswa',
     ];
+
+    public function program(): BelongsTo
+    {
+        return $this->belongsTo(
+            ProgramMagang::class,
+            'id_program',
+            'id_program'
+        );
+    }
+
     public function mahasiswa(): BelongsTo
     {
         return $this->belongsTo(
@@ -31,45 +41,49 @@ class PengajuanMagang extends Model
             'id_mahasiswa'
         );
     }
+
     public function dosen(): BelongsTo
     {
-    return $this->belongsTo(
-        Dosen::class,
-        'id_dosen',
-        'id_dosen'
+        return $this->belongsTo(
+            Dosen::class,
+            'id_dosen',
+            'id_dosen'
         );
     }
+
     public function dokumenPengajuans(): HasMany
     {
-    return $this->hasMany(
-        DokumenPengajuan::class,
-        'id_pengajuan',
-        'id_pengajuan'
+        return $this->hasMany(
+            DokumenPengajuan::class,
+            'id_pengajuan',
+            'id_pengajuan'
         );
     }
+
     public function screenings(): HasMany
     {
-    return $this->hasMany(
-        Screening::class,
-        'id_pengajuan',
-        'id_pengajuan'
+        return $this->hasMany(
+            Screening::class,
+            'id_pengajuan',
+            'id_pengajuan'
         );
     }
+
     public function kegiatanMagangs(): HasMany
     {
-    return $this->hasMany(
-        KegiatanMagang::class,
-        'id_pengajuan',
-        'id_pengajuan'
+        return $this->hasMany(
+            KegiatanMagang::class,
+            'id_pengajuan',
+            'id_pengajuan'
         );
     }
+
     public function pengajuanKonversi(): HasOne
-    {   
-    return $this->hasOne(
-        PengajuanKonversi::class,
-        'id_pengajuan',
-        'id_pengajuan'
-         );
+    {
+        return $this->hasOne(
+            PengajuanKonversi::class,
+            'id_pengajuan',
+            'id_pengajuan'
+        );
     }
-    
 }

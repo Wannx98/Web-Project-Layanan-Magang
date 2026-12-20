@@ -48,6 +48,14 @@ class ProgramMagang extends Model
             'id_program'
         );
     }
+    public function dokumenPersyaratans(): HasMany
+    {
+        return $this->hasMany(
+            DokumenPersyaratanProgram::class,
+            'id_program',
+            'id_program'
+        );
+    }
 
     public function rekomendasiAis(): HasMany
     {

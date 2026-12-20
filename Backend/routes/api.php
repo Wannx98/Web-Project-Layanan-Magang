@@ -10,14 +10,17 @@ use App\Http\Controllers\MahasiswaController;
 use App\Http\Controllers\InstansiController;
 use App\Http\Controllers\RekomendasiAiController;
 use App\Http\Controllers\AdminMataKuliahController;
+use App\Http\Controllers\PengajuanMagangController;
 
 Route::get('/tes', function () {
     return response()->json([
         'message' => 'Halo! ini api pertama'
     ]);
 });
-
+// get all program magang
 Route::get('/program-magang', [ProgramMagangController::class, 'index']);
+//info detail per program
+Route::get('/program-magang/{id}', [ProgramMagangController::class, 'show']);
 
 // Regist Login logout and display user info API
     //Mahasiswa regist
@@ -44,6 +47,18 @@ Route::middleware(['auth:sanctum', 'role:mahasiswa'])->get('/mahasiswa/dashboard
 Route::middleware(['auth:sanctum', 'role:mahasiswa'])->get(
     '/mahasiswa/profile',
     [MahasiswaController::class, 'profile']
+);
+
+// Mahasiswa - Mengajukan program magang
+Route::middleware(['auth:sanctum', 'role:mahasiswa'])->post(
+    '/mahasiswa/pengajuan-magang',
+    [PengajuanMagangController::class, 'store']
+);
+
+// Mahasiswa - Melihat daftar pengajuan magang miliknya
+Route::middleware(['auth:sanctum', 'role:mahasiswa'])->get(
+    '/mahasiswa/pengajuan-magang',
+    [PengajuanMagangController::class, 'index']
 );
 
      //Dosen
@@ -81,6 +96,24 @@ Route::middleware(['auth:sanctum', 'role:dosen'])->delete(
     [DosenController::class, 'deleteCpmk']
 );
 
+// Dosen - Melihat pengajuan magang mahasiswa bimbingan
+Route::middleware(['auth:sanctum', 'role:dosen'])->get(
+    '/dosen/pengajuan-magang',
+    [DosenController::class, 'daftarPengajuanMagang']
+);
+
+// Dosen - Menyetujui atau menolak pengajuan magang
+Route::middleware(['auth:sanctum', 'role:dosen'])->put(
+    '/dosen/pengajuan-magang/{id}/screening',
+    [DosenController::class, 'screeningPengajuanMagang']
+);
+// Dosen - melihat daftar mata kuliah
+Route::middleware(['auth:sanctum', 'role:dosen'])
+    ->get('/dosen/mata-kuliah', [DosenController::class, 'daftarMataKuliah']);
+
+// Dosen - melihat CPMK yang pernah diajukan
+Route::middleware(['auth:sanctum', 'role:dosen'])
+    ->get('/dosen/cpmk', [DosenController::class, 'daftarCpmkSaya']);
     //==================Instansi ===================================
 
         //pengajuan progrram magang
@@ -103,7 +136,11 @@ Route::middleware(['auth:sanctum', 'role:instansi'])->delete(
     '/instansi/program-magang/{id}',
     [InstansiController::class, 'hapusProgramMagang']
 );
-
+// Instansi - Melihat daftar mahasiswa yang mengajukan program magang
+Route::middleware(['auth:sanctum', 'role:instansi'])->get(
+    '/instansi/kandidat',
+    [InstansiController::class, 'daftarKandidat']
+);
 
      //===================================Admin SECTION================================================================================
 Route::middleware(['auth:sanctum', 'role:admin'])->get('/admin/dashboard', function (Request $request) {

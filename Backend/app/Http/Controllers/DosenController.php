@@ -7,6 +7,9 @@ use App\Models\Cpmk;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\Rule;
+use App\Models\PengajuanMagang;
+use App\Models\Screening;
+use Illuminate\Support\Facades\DB;
 
 class DosenController extends Controller
 {
@@ -181,6 +184,143 @@ class DosenController extends Controller
 
         return response()->json([
             'message' => 'Pengajuan CPMK berhasil dihapus.',
+        ]);
+    }
+
+    /**
+     * Dosen melihat seluruh pengajuan magang mahasiswa bimbingannya.
+     */
+    public function daftarPengajuanMagang(Request $request)
+    {
+        $dosen = $request->user()->dosen;
+
+        if (!$dosen) {
+            return response()->json([
+                'message' => 'Profil Dosen tidak ditemukan.'
+            ], 404);
+        }
+
+        $pengajuan = PengajuanMagang::with([
+            'mahasiswa:id_mahasiswa,nim,nama,email,prodi,angkatan',
+            'program:id_program,nama_program,id_instansi',
+            'program.instansi:id_instansi,nama_instansi',
+            'dokumenPengajuans',
+        ])
+        ->where('id_dosen', $dosen->id_dosen)
+        ->orderByDesc('tanggal_pengajuan')
+        ->get();
+
+        return response()->json([
+            'message' => 'Daftar seluruh pengajuan magang berhasil diambil.',
+            'total' => $pengajuan->count(),
+            'data' => $pengajuan,
+        ]);
+    }
+
+    /**
+     * Dosen menyetujui atau menolak pengajuan magang.
+     */
+    public function screeningPengajuanMagang(Request $request, $id)
+    {
+        $dosen = $request->user()->dosen;
+
+        if (!$dosen) {
+            return response()->json([
+                'message' => 'Profil Dosen tidak ditemukan.'
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'hasil' => 'required|in:DISETUJUI,DITOLAK',
+            'catatan' => 'nullable|string',
+        ]);
+
+        $pengajuan = DB::transaction(function () use (
+            $id,
+            $dosen,
+            $validated
+        ) {
+            $pengajuan = PengajuanMagang::where('id_pengajuan', $id)
+                ->where('id_dosen', $dosen->id_dosen)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$pengajuan || $pengajuan->status !== 'MENUNGGU_SCREENING') {
+                return null;
+            }
+
+            Screening::create([
+                'id_pengajuan' => $pengajuan->id_pengajuan,
+                'id_dosen' => $dosen->id_dosen,
+                'id_admin' => null,
+                'tanggal_screening' => now()->toDateString(),
+                'hasil' => $validated['hasil'],
+                'catatan' => $validated['catatan'] ?? null,
+            ]);
+
+            $pengajuan->update([
+                'status' => $validated['hasil'] === 'DISETUJUI'
+                    ? 'DISETUJUI_DOSEN'
+                    : 'DITOLAK_DOSEN',
+            ]);
+
+            return $pengajuan->fresh();
+        });
+
+        if (!$pengajuan) {
+            return response()->json([
+                'message' => 'Pengajuan tidak ditemukan, bukan mahasiswa bimbingan Anda, atau sudah diproses.'
+            ], 404);
+        }
+
+        return response()->json([
+            'message' => 'Screening pengajuan magang berhasil disimpan.',
+            'data' => $pengajuan,
+        ]);
+    }
+    /**
+     * Menampilkan daftar mata kuliah yang sudah terverifikasi.
+     */
+    public function daftarMataKuliah(): JsonResponse
+    {
+        $mataKuliah = MataKuliah::withCount('cpmks')
+            ->where('status_data', 'TERVERIFIKASI')
+            ->orderBy('semester')
+            ->orderBy('kode_mk')
+            ->get();
+
+        return response()->json([
+            'message' => 'Daftar mata kuliah berhasil diambil.',
+            'total' => $mataKuliah->count(),
+            'data' => $mataKuliah,
+        ]);
+    }
+
+    /**
+     * Menampilkan seluruh CPMK yang pernah diajukan dosen login.
+     */
+    public function daftarCpmkSaya(Request $request): JsonResponse
+    {
+        $dosen = $request->user()->dosen;
+
+        if (!$dosen) {
+            return response()->json([
+                'message' => 'Profil dosen tidak ditemukan.',
+            ], 404);
+        }
+
+        $cpmk = Cpmk::with([
+            'mataKuliah',
+            'adminPemeriksa',
+        ])
+            ->where('id_dosen_pengaju', $dosen->id_dosen)
+            ->orderByDesc('id_cpmk')
+            ->get();
+
+        return response()->json([
+            'message' => 'Daftar CPMK berhasil diambil.',
+            'total' => $cpmk->count(),
+            'data' => $cpmk,
         ]);
     }
 }

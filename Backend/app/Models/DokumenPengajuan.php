@@ -15,6 +15,7 @@ class DokumenPengajuan extends Model
 
     protected $fillable = [
         'id_pengajuan',
+        'id_dokumen_persyaratan',
         'nama_dokumen',
         'jenis_dokumen',
         'url_file',
@@ -22,12 +23,22 @@ class DokumenPengajuan extends Model
         'status_verifikasi',
         'catatan_verifikasi',
     ];
+
     public function pengajuanMagang(): BelongsTo
     {
         return $this->belongsTo(
             PengajuanMagang::class,
             'id_pengajuan',
             'id_pengajuan'
+        );
+    }
+
+    public function dokumenPersyaratan(): BelongsTo
+    {
+        return $this->belongsTo(
+            DokumenPersyaratanProgram::class,
+            'id_dokumen_persyaratan',
+            'id_dokumen_persyaratan'
         );
     }
 }

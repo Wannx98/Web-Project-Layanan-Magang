@@ -1,3 +1,4 @@
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
 const TOKEN_KEY = "auth_token";
@@ -34,7 +35,11 @@ async function request<T>(
 
   headers.set("Accept", "application/json");
 
-  if (options.body && !(options.body instanceof FormData)) {
+  // FormData tidak boleh diberi Content-Type manual.
+  // Browser akan membuat multipart boundary secara otomatis.
+  if (options.body instanceof FormData) {
+    headers.delete("Content-Type");
+  } else if (options.body) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -42,13 +47,10 @@ async function request<T>(
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(
-    `${API_BASE_URL}${endpoint}`,
-    {
-      ...options,
-      headers,
-    }
-  );
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    headers,
+  });
 
   const data = await response.json().catch(() => null);
 
@@ -74,14 +76,24 @@ export const api = {
   post<T>(endpoint: string, body?: unknown): Promise<T> {
     return request<T>(endpoint, {
       method: "POST",
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body:
+        body === undefined
+          ? undefined
+          : body instanceof FormData
+            ? body
+            : JSON.stringify(body),
     });
   },
 
   put<T>(endpoint: string, body?: unknown): Promise<T> {
     return request<T>(endpoint, {
       method: "PUT",
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body:
+        body === undefined
+          ? undefined
+          : body instanceof FormData
+            ? body
+            : JSON.stringify(body),
     });
   },
 
