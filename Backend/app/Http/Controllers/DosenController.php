@@ -4,31 +4,26 @@ namespace App\Http\Controllers;
 
 use App\Models\MataKuliah;
 use App\Models\Cpmk;
+use App\Models\PengajuanMagang;
+use App\Models\Screening;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\Rule;
-use App\Models\PengajuanMagang;
-use App\Models\Screening;
 use Illuminate\Support\Facades\DB;
 
 class DosenController extends Controller
 {
     public function profile(Request $request)
     {
-        // Ambil akun Dosen yang sedang login
         $user = $request->user();
-
-        // Ambil profil Dosen berdasarkan relasi user_id
         $dosen = $user->dosen;
 
-        // Kalau akun tidak memiliki profil Dosen
         if (!$dosen) {
             return response()->json([
                 'message' => 'Profil Dosen tidak ditemukan!'
             ], 404);
         }
 
-        // Kirim data profil Dosen
         return response()->json([
             'message' => 'Berhasil mengambil profil Dosen!',
             'data' => [
@@ -50,15 +45,14 @@ class DosenController extends Controller
             ], 404);
         }
 
-        $mahasiswa = $dosen->mahasiswaBimbingan()
-            ->get([
-                'id_mahasiswa',
-                'nim',
-                'nama',
-                'email',
-                'prodi',
-                'angkatan',
-            ]);
+        $mahasiswa = $dosen->mahasiswaBimbingan()->get([
+            'id_mahasiswa',
+            'nim',
+            'nama',
+            'email',
+            'prodi',
+            'angkatan',
+        ]);
 
         return response()->json([
             'message' => 'Berhasil mengambil daftar mahasiswa bimbingan!',
@@ -66,7 +60,8 @@ class DosenController extends Controller
             'data' => $mahasiswa,
         ], 200);
     }
-                /**
+
+    /**
      * Dosen mengajukan CPMK ke mata kuliah.
      */
     public function storeCpmk(Request $request, $id): JsonResponse
@@ -111,7 +106,7 @@ class DosenController extends Controller
         ], 201);
     }
 
-            /**
+    /**
      * Dosen mengedit CPMK miliknya sendiri.
      */
     public function updateCpmk(Request $request, $id): JsonResponse
@@ -155,8 +150,8 @@ class DosenController extends Controller
             'data' => $cpmk,
         ]);
     }
-    
-            /**
+
+    /**
      * Dosen menghapus pengajuan CPMK miliknya sendiri.
      */
     public function deleteCpmk(Request $request, $id): JsonResponse
@@ -202,13 +197,17 @@ class DosenController extends Controller
 
         $pengajuan = PengajuanMagang::with([
             'mahasiswa:id_mahasiswa,nim,nama,email,prodi,angkatan',
-            'program:id_program,nama_program,id_instansi',
+            'program:id_program,nama_program,id_instansi,periode_mulai,periode_selesai',
             'program.instansi:id_instansi,nama_instansi',
             'dokumenPengajuans',
+            'screenings' => function ($query) {
+                $query->orderByDesc('tanggal_screening')
+                    ->orderByDesc('id_screening');
+            },
         ])
-        ->where('id_dosen', $dosen->id_dosen)
-        ->orderByDesc('tanggal_pengajuan')
-        ->get();
+            ->where('id_dosen', $dosen->id_dosen)
+            ->orderByDesc('tanggal_pengajuan')
+            ->get();
 
         return response()->json([
             'message' => 'Daftar seluruh pengajuan magang berhasil diambil.',
@@ -218,7 +217,7 @@ class DosenController extends Controller
     }
 
     /**
-     * Dosen menyetujui atau menolak pengajuan magang.
+     * Dosen menyetujui, menolak, atau meminta perbaikan pengajuan magang.
      */
     public function screeningPengajuanMagang(Request $request, $id)
     {
@@ -231,8 +230,12 @@ class DosenController extends Controller
         }
 
         $validated = $request->validate([
-            'hasil' => 'required|in:DISETUJUI,DITOLAK',
-            'catatan' => 'nullable|string',
+            'hasil' => 'required|in:DISETUJUI,DITOLAK,PERLU_PERBAIKAN',
+            'catatan' => 'required_if:hasil,PERLU_PERBAIKAN,DITOLAK|nullable|string|max:1000',
+        ], [
+            'hasil.required' => 'Hasil screening wajib dipilih.',
+            'hasil.in' => 'Hasil screening tidak valid.',
+            'catatan.required_if' => 'Catatan wajib diisi jika menolak atau meminta perbaikan.',
         ]);
 
         $pengajuan = DB::transaction(function () use (
@@ -258,10 +261,14 @@ class DosenController extends Controller
                 'catatan' => $validated['catatan'] ?? null,
             ]);
 
+            $statusBaru = match ($validated['hasil']) {
+                'DISETUJUI' => 'DISETUJUI_DOSEN',
+                'DITOLAK' => 'DITOLAK_DOSEN',
+                'PERLU_PERBAIKAN' => 'PERLU_PERBAIKAN_DOSEN',
+            };
+
             $pengajuan->update([
-                'status' => $validated['hasil'] === 'DISETUJUI'
-                    ? 'DISETUJUI_DOSEN'
-                    : 'DITOLAK_DOSEN',
+                'status' => $statusBaru,
             ]);
 
             return $pengajuan->fresh();
@@ -278,6 +285,7 @@ class DosenController extends Controller
             'data' => $pengajuan,
         ]);
     }
+
     /**
      * Menampilkan daftar mata kuliah yang sudah terverifikasi.
      */

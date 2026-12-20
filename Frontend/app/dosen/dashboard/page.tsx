@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -48,6 +47,13 @@ interface ProgramMagang {
   instansi?: Instansi;
 }
 
+interface Screening {
+  id_screening?: number;
+  hasil: string;
+  catatan?: string;
+  tanggal_screening?: string;
+}
+
 interface PengajuanMagang {
   id_pengajuan: number;
   tanggal_pengajuan: string;
@@ -56,11 +62,7 @@ interface PengajuanMagang {
   mahasiswa: Mahasiswa;
   program?: ProgramMagang;
   dokumen_pengajuans?: DokumenPengajuan[];
-  screenings?: Array<{
-    hasil: string;
-    catatan?: string;
-    tanggal_screening?: string;
-  }>;
+  screenings?: Screening[];
 }
 
 interface MataKuliah {
@@ -92,6 +94,7 @@ type Tab = "screening" | "cpmk" | "mahasiswa";
 
 const STATUS_SCREENING: Record<string, string> = {
   MENUNGGU_SCREENING: "Menunggu Screening",
+  PERLU_PERBAIKAN_DOSEN: "Perlu Perbaikan",
   DISETUJUI_DOSEN: "Disetujui Dosen",
   DITOLAK_DOSEN: "Ditolak Dosen",
   MENUNGGU_VERIFIKASI_ADMIN: "Menunggu Admin",
@@ -130,8 +133,13 @@ function screeningLabel(status: string) {
 }
 
 function statusClass(status: string) {
-  if (status === "MENUNGGU_SCREENING") {
-    return "bg-amber-50 text-amber-700";
+  if (
+    status === "MENUNGGU_SCREENING" ||
+    status === "PERLU_PERBAIKAN_DOSEN"
+  ) {
+    return status === "PERLU_PERBAIKAN_DOSEN"
+      ? "bg-orange-50 text-orange-700"
+      : "bg-amber-50 text-amber-700";
   }
 
   if (status.includes("DITOLAK")) {
@@ -155,6 +163,31 @@ function cpmkStatusClass(status: string) {
   }
 
   return "bg-amber-50 text-amber-700";
+}
+
+/**
+ * Membuat URL dokumen dari URL backend.
+ * NEXT_PUBLIC_API_URL umumnya berisi http://127.0.0.1:8000/api
+ */
+function getDocumentUrl(path?: string) {
+  if (!path) return null;
+
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "";
+  const backendUrl = apiUrl
+    .replace(/\/api\/?$/, "")
+    .replace(/\/+$/, "");
+
+  if (!backendUrl) {
+    return null;
+  }
+
+  const cleanPath = path.replace(/^\/+/, "");
+
+  return `${backendUrl}/storage/${cleanPath}`;
 }
 
 export default function DosenDashboardPage() {
@@ -225,10 +258,11 @@ export default function DosenDashboardPage() {
         return list[0]?.id_pengajuan ?? null;
       });
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Gagal mengambil data dashboard.";
-
-      setError(message);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengambil data dashboard."
+      );
     } finally {
       setLoading(false);
     }
@@ -279,6 +313,10 @@ export default function DosenDashboardPage() {
     (item) => item.status === "MENUNGGU_SCREENING"
   ).length;
 
+  const repairCount = pengajuan.filter(
+    (item) => item.status === "PERLU_PERBAIKAN_DOSEN"
+  ).length;
+
   const approvedCount = pengajuan.filter(
     (item) => item.status === "DISETUJUI_DOSEN"
   ).length;
@@ -302,17 +340,26 @@ export default function DosenDashboardPage() {
 
   const handleScreening = async (
     id: number,
-    hasil: "DISETUJUI" | "DITOLAK"
+    hasil: "DISETUJUI" | "DITOLAK" | "PERLU_PERBAIKAN"
   ) => {
-    if (hasil === "DITOLAK" && !catatanScreening.trim()) {
-      setError("Isi alasan penolakan terlebih dahulu.");
+    if (
+      (hasil === "DITOLAK" || hasil === "PERLU_PERBAIKAN") &&
+      !catatanScreening.trim()
+    ) {
+      setError(
+        hasil === "PERLU_PERBAIKAN"
+          ? "Catatan perbaikan wajib diisi."
+          : "Isi alasan penolakan terlebih dahulu."
+      );
       return;
     }
 
-    const konfirmasi =
-      hasil === "DISETUJUI"
-        ? "Yakin ingin menyetujui pengajuan mahasiswa ini?"
-        : "Yakin ingin menolak pengajuan mahasiswa ini?";
+    const konfirmasi = {
+      DISETUJUI: "Yakin ingin menyetujui pengajuan mahasiswa ini?",
+      DITOLAK: "Yakin ingin menolak pengajuan mahasiswa ini?",
+      PERLU_PERBAIKAN:
+        "Yakin ingin meminta mahasiswa memperbaiki pengajuannya?",
+    }[hasil];
 
     if (!window.confirm(konfirmasi)) return;
 
@@ -335,7 +382,9 @@ export default function DosenDashboardPage() {
       await loadData();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Gagal menyimpan hasil screening."
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan hasil screening."
       );
     } finally {
       setSubmitting(false);
@@ -455,7 +504,6 @@ export default function DosenDashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#f3f6fb] font-sans text-[13px] text-[#1e293b]">
-      {/* HEADER */}
       <header className="sticky top-0 z-20 flex h-[64px] items-center justify-between border-b border-[#e5eaf1] bg-white px-6">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0f6fd1] text-sm font-bold text-white">
@@ -496,7 +544,6 @@ export default function DosenDashboardPage() {
       </header>
 
       <div className="mx-auto flex max-w-[1440px]">
-        {/* SIDEBAR */}
         <aside className="hidden min-h-[calc(100vh-64px)] w-[245px] shrink-0 border-r border-[#e5eaf1] bg-white px-4 py-6 md:block">
           <div className="mb-3 px-3 text-[10px] font-bold tracking-wider text-[#94a3b8]">
             MENU UTAMA
@@ -566,7 +613,6 @@ export default function DosenDashboardPage() {
           </div>
         </aside>
 
-        {/* MAIN */}
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto flex max-w-[1200px] flex-col gap-6">
             <div>
@@ -604,7 +650,6 @@ export default function DosenDashboardPage() {
               </div>
             )}
 
-            {/* TAB MOBILE */}
             <div className="grid grid-cols-3 gap-2 md:hidden">
               <button
                 type="button"
@@ -643,7 +688,6 @@ export default function DosenDashboardPage() {
 
             {tab === "screening" ? (
               <>
-                {/* SCREENING */}
                 <section>
                   <div className="mb-3 flex items-center gap-2">
                     <span className="h-4 w-1 rounded bg-[#0f6fd1]" />
@@ -652,7 +696,7 @@ export default function DosenDashboardPage() {
                     </h2>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
                     <StatCard
                       label="Total Pengajuan"
                       value={pengajuan.length}
@@ -662,6 +706,11 @@ export default function DosenDashboardPage() {
                       label="Perlu Screening"
                       value={pendingCount}
                       color="bg-[#2f6fb5]"
+                    />
+                    <StatCard
+                      label="Perlu Perbaikan"
+                      value={repairCount}
+                      color="bg-[#c07825]"
                     />
                     <StatCard
                       label="Disetujui Dosen"
@@ -677,7 +726,6 @@ export default function DosenDashboardPage() {
                 </section>
 
                 <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(340px,0.9fr)_minmax(0,1.4fr)]">
-                  {/* DAFTAR */}
                   <section className="min-w-0 rounded-xl border border-[#e5eaf1] bg-white p-4 shadow-sm sm:p-5">
                     <h2 className="mb-4 font-bold text-[#0f172a]">
                       Daftar Pengajuan Magang
@@ -699,6 +747,9 @@ export default function DosenDashboardPage() {
                       <option value="SEMUA">Semua status</option>
                       <option value="MENUNGGU_SCREENING">
                         Menunggu Screening
+                      </option>
+                      <option value="PERLU_PERBAIKAN_DOSEN">
+                        Perlu Perbaikan
                       </option>
                       <option value="DISETUJUI_DOSEN">
                         Disetujui Dosen
@@ -765,7 +816,6 @@ export default function DosenDashboardPage() {
                     </div>
                   </section>
 
-                  {/* DETAIL */}
                   <section className="min-w-0 rounded-xl border border-[#e5eaf1] bg-white p-4 shadow-sm sm:p-5">
                     {!selectedPengajuan ? (
                       <div className="py-12 text-center text-xs text-[#64748b]">
@@ -831,32 +881,40 @@ export default function DosenDashboardPage() {
 
                           <div className="flex flex-col gap-2">
                             {(selectedPengajuan.dokumen_pengajuans || []).map(
-                              (doc) => (
-                                <div
-                                  key={doc.id_dokumen}
-                                  className="flex items-center justify-between gap-3 rounded-lg border border-[#e5eaf1] p-3"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="truncate text-xs font-semibold text-[#0f172a]">
-                                      {doc.nama_dokumen}
-                                    </div>
-                                    <div className="mt-1 text-[10px] text-[#64748b]">
-                                      {doc.jenis_dokumen || "Dokumen"}
-                                    </div>
-                                  </div>
+                              (doc) => {
+                                const documentUrl = getDocumentUrl(doc.url_file);
 
-                                  {doc.url_file && (
-                                    <a
-                                      href={doc.url_file}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="shrink-0 rounded-lg border border-[#cbd5e1] px-3 py-2 text-[10px] font-semibold text-[#0f6fd1] hover:bg-blue-50"
-                                    >
-                                      Buka
-                                    </a>
-                                  )}
-                                </div>
-                              )
+                                return (
+                                  <div
+                                    key={doc.id_dokumen}
+                                    className="flex items-center justify-between gap-3 rounded-lg border border-[#e5eaf1] p-3"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="truncate text-xs font-semibold text-[#0f172a]">
+                                        {doc.nama_dokumen}
+                                      </div>
+                                      <div className="mt-1 text-[10px] text-[#64748b]">
+                                        {doc.jenis_dokumen || "Dokumen"}
+                                      </div>
+                                    </div>
+
+                                    {documentUrl ? (
+                                      <a
+                                        href={documentUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="shrink-0 rounded-lg border border-[#cbd5e1] px-3 py-2 text-[10px] font-semibold text-[#0f6fd1] hover:bg-blue-50"
+                                      >
+                                        Buka
+                                      </a>
+                                    ) : (
+                                      <span className="shrink-0 text-[10px] text-red-600">
+                                        URL tidak tersedia
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              }
                             )}
 
                             {(selectedPengajuan.dokumen_pengajuans || []).length ===
@@ -884,11 +942,16 @@ export default function DosenDashboardPage() {
                               onChange={(event) =>
                                 setCatatanScreening(event.target.value)
                               }
-                              placeholder="Tulis catatan atau alasan penolakan..."
+                              placeholder="Tulis catatan, alasan penolakan, atau bagian yang harus diperbaiki..."
                               className="w-full resize-y rounded-lg border border-[#cbd5e1] px-3 py-2.5 text-xs outline-none focus:border-[#0f6fd1]"
                             />
 
-                            <div className="mt-3 flex flex-wrap gap-2">
+                            <p className="mt-1 text-[10px] text-[#64748b]">
+                              Catatan wajib diisi jika memilih Tolak Pengajuan
+                              atau Minta Perbaikan.
+                            </p>
+
+                            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                               <button
                                 type="button"
                                 disabled={submitting}
@@ -898,9 +961,23 @@ export default function DosenDashboardPage() {
                                     "DISETUJUI"
                                   )
                                 }
-                                className="min-h-10 flex-1 rounded-lg bg-[#257d52] px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                                className="min-h-10 rounded-lg bg-[#257d52] px-3 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                               >
-                                Setujui Screening
+                                Setujui
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                onClick={() =>
+                                  handleScreening(
+                                    selectedPengajuan.id_pengajuan,
+                                    "PERLU_PERBAIKAN"
+                                  )
+                                }
+                                className="min-h-10 rounded-lg border border-orange-200 bg-orange-50 px-3 text-xs font-semibold text-orange-700 hover:bg-orange-100 disabled:opacity-50"
+                              >
+                                Minta Perbaikan
                               </button>
 
                               <button
@@ -912,7 +989,7 @@ export default function DosenDashboardPage() {
                                     "DITOLAK"
                                   )
                                 }
-                                className="min-h-10 flex-1 rounded-lg border border-red-200 bg-white px-4 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                className="min-h-10 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                               >
                                 Tolak Pengajuan
                               </button>
@@ -921,12 +998,32 @@ export default function DosenDashboardPage() {
                         ) : (
                           <div className="mt-5 rounded-lg border border-[#e5eaf1] bg-[#f8fafc] p-4">
                             <div className="text-xs font-bold text-[#0f172a]">
-                              Hasil Screening
+                              Hasil Screening Terakhir
                             </div>
-                            <div className="mt-2 text-xs text-[#475569]">
-                              {selectedPengajuan.screenings?.[0]?.catatan ||
-                                "Belum ada catatan screening."}
-                            </div>
+
+                            {selectedPengajuan.screenings?.[0] ? (
+                              <>
+                                <div className="mt-2 text-xs font-semibold text-[#334155]">
+                                  {selectedPengajuan.screenings[0].hasil.replaceAll(
+                                    "_",
+                                    " "
+                                  )}
+                                </div>
+                                <div className="mt-1 whitespace-pre-wrap text-xs text-[#475569]">
+                                  {selectedPengajuan.screenings[0].catatan ||
+                                    "Tidak ada catatan screening."}
+                                </div>
+                                <div className="mt-2 text-[10px] text-[#94a3b8]">
+                                  {formatDate(
+                                    selectedPengajuan.screenings[0].tanggal_screening
+                                  )}
+                                </div>
+                              </>
+                            ) : (
+                              <div className="mt-2 text-xs text-[#475569]">
+                                Belum ada catatan screening.
+                              </div>
+                            )}
                           </div>
                         )}
                       </>
@@ -936,7 +1033,6 @@ export default function DosenDashboardPage() {
               </>
             ) : tab === "cpmk" ? (
               <>
-                {/* CPMK */}
                 <section>
                   <div className="mb-3 flex items-center gap-2">
                     <span className="h-4 w-1 rounded bg-[#0f6fd1]" />
@@ -964,7 +1060,6 @@ export default function DosenDashboardPage() {
                   </div>
                 </section>
 
-                {/* FORM CPMK */}
                 <section className="rounded-xl border border-[#e5eaf1] bg-white p-4 shadow-sm sm:p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -1058,7 +1153,6 @@ export default function DosenDashboardPage() {
                   </form>
                 </section>
 
-                {/* DAFTAR CPMK */}
                 <section className="rounded-xl border border-[#e5eaf1] bg-white p-4 shadow-sm sm:p-5">
                   <h2 className="mb-4 font-bold text-[#0f172a]">
                     Riwayat Pengajuan CPMK Saya
@@ -1135,7 +1229,6 @@ export default function DosenDashboardPage() {
                   </div>
                 </section>
 
-                {/* DAFTAR MATA KULIAH */}
                 <section className="rounded-xl border border-[#e5eaf1] bg-white p-4 shadow-sm sm:p-5">
                   <h2 className="mb-4 font-bold text-[#0f172a]">
                     Mata Kuliah Tersedia
@@ -1180,7 +1273,6 @@ export default function DosenDashboardPage() {
               </>
             ) : (
               <>
-                {/* MAHASISWA BIMBINGAN */}
                 <section>
                   <div className="mb-3 flex items-center gap-2">
                     <span className="h-4 w-1 rounded bg-[#0f6fd1]" />

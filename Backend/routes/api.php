@@ -60,6 +60,11 @@ Route::middleware(['auth:sanctum', 'role:mahasiswa'])->get(
     '/mahasiswa/pengajuan-magang',
     [PengajuanMagangController::class, 'index']
 );
+// Mahasiswa - Mengirim ulang pengajuan setelah perbaikan
+Route::middleware(['auth:sanctum', 'role:mahasiswa'])->post(
+    '/mahasiswa/pengajuan-magang/{id}/resubmit',
+    [PengajuanMagangController::class, 'resubmit']
+);
 
      //Dosen
 Route::middleware(['auth:sanctum', 'role:dosen'])->get('/dosen/dashboard', function (Request $request) {
