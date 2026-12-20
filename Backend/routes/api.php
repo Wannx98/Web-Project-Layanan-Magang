@@ -129,6 +129,24 @@ Route::middleware(['auth:sanctum', 'role:dosen'])->put(
     '/dosen/pengajuan-magang/{id}/screening',
     [DosenController::class, 'screeningPengajuanMagang']
 );
+// Dosen - Melihat daftar pengajuan magang mandiri
+Route::middleware(['auth:sanctum', 'role:dosen'])->get(
+    '/dosen/pengajuan-magang-mandiri',
+    [DosenController::class, 'daftarPengajuanMagangMandiri']
+);
+
+// Dosen - Melihat detail pengajuan magang mandiri
+Route::middleware(['auth:sanctum', 'role:dosen'])->get(
+    '/dosen/pengajuan-magang-mandiri/{id}',
+    [DosenController::class, 'showPengajuanMagangMandiri']
+);
+
+// Dosen - Screening pengajuan magang mandiri
+Route::middleware(['auth:sanctum', 'role:dosen'])->put(
+    '/dosen/pengajuan-magang-mandiri/{id}/screening',
+    [DosenController::class, 'screeningPengajuanMagangMandiri']
+);
+
 // Dosen - melihat daftar mata kuliah
 Route::middleware(['auth:sanctum', 'role:dosen'])
     ->get('/dosen/mata-kuliah', [DosenController::class, 'daftarMataKuliah']);
@@ -136,6 +154,7 @@ Route::middleware(['auth:sanctum', 'role:dosen'])
 // Dosen - melihat CPMK yang pernah diajukan
 Route::middleware(['auth:sanctum', 'role:dosen'])
     ->get('/dosen/cpmk', [DosenController::class, 'daftarCpmkSaya']);
+
     //==================Instansi ===================================
 
         //pengajuan progrram magang

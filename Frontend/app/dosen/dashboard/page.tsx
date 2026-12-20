@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -17,15 +18,6 @@ interface DosenProfile {
   email: string;
 }
 
-interface DokumenPengajuan {
-  id_dokumen: number;
-  nama_dokumen: string;
-  jenis_dokumen?: string;
-  file_path?: string;
-  path_file?: string;
-  url_file?: string;
-}
-
 interface Mahasiswa {
   id_mahasiswa: number;
   nim: string;
@@ -33,6 +25,25 @@ interface Mahasiswa {
   email?: string;
   prodi?: string;
   angkatan?: number;
+}
+
+interface DokumenPengajuan {
+  id_dokumen?: number;
+  id_dokumen_mandiri?: number;
+  nama_dokumen: string;
+  jenis_dokumen?: string;
+  file_path?: string;
+  path_file?: string;
+  url_file?: string;
+}
+
+interface Screening {
+  id_screening?: number;
+  id_screening_mandiri?: number;
+  hasil: string;
+  catatan?: string;
+  tanggal_screening?: string;
+  tahap?: string;
 }
 
 interface Instansi {
@@ -47,14 +58,7 @@ interface ProgramMagang {
   instansi?: Instansi;
 }
 
-interface Screening {
-  id_screening?: number;
-  hasil: string;
-  catatan?: string;
-  tanggal_screening?: string;
-}
-
-interface PengajuanMagang {
+interface PengajuanReguler {
   id_pengajuan: number;
   tanggal_pengajuan: string;
   status: string;
@@ -63,6 +67,51 @@ interface PengajuanMagang {
   program?: ProgramMagang;
   dokumen_pengajuans?: DokumenPengajuan[];
   screenings?: Screening[];
+}
+
+interface PengajuanMandiri {
+  id_pengajuan_mandiri: number;
+  created_at?: string;
+  tanggal_pengajuan?: string;
+  nama_instansi: string;
+  alamat_instansi: string;
+  website_instansi?: string;
+  email_instansi?: string;
+  nama_posisi: string;
+  deskripsi_pekerjaan?: string;
+  periode_mulai: string;
+  periode_selesai: string;
+  link_rekrutmen?: string;
+  catatan_mahasiswa?: string;
+  status: string;
+  mahasiswa: Mahasiswa;
+  dokumen?: DokumenPengajuan[];
+  screening?: Screening[];
+}
+
+type JenisPengajuan = "REGULER" | "MANDIRI";
+type FilterJenis = "SEMUA" | JenisPengajuan;
+type Tab = "screening" | "cpmk" | "mahasiswa";
+
+interface PengajuanItem {
+  id: number;
+  jenis: JenisPengajuan;
+  tanggal_pengajuan: string;
+  status: string;
+  catatan_mahasiswa?: string;
+  mahasiswa: Mahasiswa;
+  nama_program: string;
+  nama_instansi: string;
+  alamat_instansi?: string;
+  website_instansi?: string;
+  email_instansi?: string;
+  nama_posisi?: string;
+  deskripsi_pekerjaan?: string;
+  periode_mulai?: string;
+  periode_selesai?: string;
+  link_rekrutmen?: string;
+  dokumen: DokumenPengajuan[];
+  screenings: Screening[];
 }
 
 interface MataKuliah {
@@ -90,15 +139,15 @@ interface Cpmk {
   };
 }
 
-type Tab = "screening" | "cpmk" | "mahasiswa";
-
 const STATUS_SCREENING: Record<string, string> = {
   MENUNGGU_SCREENING: "Menunggu Screening",
+  MENUNGGU_SCREENING_DOSEN: "Menunggu Screening Dosen",
   PERLU_PERBAIKAN_DOSEN: "Perlu Perbaikan",
+  PERLU_REVISI_DOSEN: "Perlu Revisi",
   DISETUJUI_DOSEN: "Disetujui Dosen",
   DITOLAK_DOSEN: "Ditolak Dosen",
   MENUNGGU_VERIFIKASI_ADMIN: "Menunggu Admin",
-  DISETUJUI_ADMIN: "Disetujui Admin",
+  PERLU_REVISI_ADMIN: "Perlu Revisi Admin",
   DITOLAK_ADMIN: "Ditolak Admin",
   MENUNGGU_KONFIRMASI_INSTANSI: "Menunggu Instansi",
   DITERIMA_INSTANSI: "Diterima Instansi",
@@ -134,10 +183,11 @@ function screeningLabel(status: string) {
 
 function statusClass(status: string) {
   if (
-    status === "MENUNGGU_SCREENING" ||
-    status === "PERLU_PERBAIKAN_DOSEN"
+    status.includes("MENUNGGU") ||
+    status.includes("PERLU_REVISI") ||
+    status.includes("PERBAIKAN")
   ) {
-    return status === "PERLU_PERBAIKAN_DOSEN"
+    return status.includes("PERLU") || status.includes("REVISI")
       ? "bg-orange-50 text-orange-700"
       : "bg-amber-50 text-amber-700";
   }
@@ -154,40 +204,24 @@ function statusClass(status: string) {
 }
 
 function cpmkStatusClass(status: string) {
-  if (status === "TERVERIFIKASI") {
-    return "bg-green-50 text-green-700";
-  }
-
-  if (status === "DITOLAK") {
-    return "bg-red-50 text-red-700";
-  }
-
+  if (status === "TERVERIFIKASI") return "bg-green-50 text-green-700";
+  if (status === "DITOLAK") return "bg-red-50 text-red-700";
   return "bg-amber-50 text-amber-700";
 }
 
-/**
- * Membuat URL dokumen dari URL backend.
- * NEXT_PUBLIC_API_URL umumnya berisi http://127.0.0.1:8000/api
- */
 function getDocumentUrl(path?: string) {
   if (!path) return null;
 
-  if (/^https?:\/\//i.test(path)) {
-    return path;
-  }
+  if (/^https?:\/\//i.test(path)) return path;
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "";
   const backendUrl = apiUrl
     .replace(/\/api\/?$/, "")
     .replace(/\/+$/, "");
 
-  if (!backendUrl) {
-    return null;
-  }
+  if (!backendUrl) return null;
 
-  const cleanPath = path.replace(/^\/+/, "");
-
-  return `${backendUrl}/storage/${cleanPath}`;
+  return `${backendUrl}/storage/${path.replace(/^\/+/, "")}`;
 }
 
 export default function DosenDashboardPage() {
@@ -195,14 +229,18 @@ export default function DosenDashboardPage() {
 
   const [tab, setTab] = useState<Tab>("screening");
   const [profile, setProfile] = useState<DosenProfile | null>(null);
-  const [pengajuan, setPengajuan] = useState<PengajuanMagang[]>([]);
+
+  const [pengajuan, setPengajuan] = useState<PengajuanItem[]>([]);
   const [mahasiswaBimbingan, setMahasiswaBimbingan] = useState<Mahasiswa[]>([]);
   const [mataKuliah, setMataKuliah] = useState<MataKuliah[]>([]);
   const [cpmks, setCpmks] = useState<Cpmk[]>([]);
 
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [search, setSearch] = useState("");
+  // Menggunakan gabungan jenis dan ID agar ID Reguler dan Mandiri tidak bentrok.
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+
+  const [filterJenis, setFilterJenis] = useState<FilterJenis>("SEMUA");
   const [filterStatus, setFilterStatus] = useState("SEMUA");
+  const [search, setSearch] = useState("");
   const [searchMahasiswa, setSearchMahasiswa] = useState("");
 
   const [catatanScreening, setCatatanScreening] = useState("");
@@ -210,7 +248,6 @@ export default function DosenDashboardPage() {
   const [kodeCpmk, setKodeCpmk] = useState("");
   const [deskripsiCpmk, setDeskripsiCpmk] = useState("");
   const [selectedMk, setSelectedMk] = useState("");
-
   const [editingCpmk, setEditingCpmk] = useState<number | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -230,32 +267,88 @@ export default function DosenDashboardPage() {
     try {
       const [
         profileRes,
-        pengajuanRes,
+        regulerRes,
+        mandiriRes,
         mahasiswaRes,
         mkRes,
         cpmkRes,
       ] = await Promise.all([
         api.get<ApiResponse<DosenProfile>>("/dosen/profile"),
-        api.get<ApiResponse<PengajuanMagang[]>>("/dosen/pengajuan-magang"),
+        api.get<ApiResponse<PengajuanReguler[]>>("/dosen/pengajuan-magang"),
+        api.get<ApiResponse<PengajuanMandiri[]>>(
+          "/dosen/pengajuan-magang-mandiri"
+        ),
         api.get<ApiResponse<Mahasiswa[]>>("/dosen/mahasiswa-bimbingan"),
         api.get<ApiResponse<MataKuliah[]>>("/dosen/mata-kuliah"),
         api.get<ApiResponse<Cpmk[]>>("/dosen/cpmk"),
       ]);
 
+      const dataReguler: PengajuanItem[] = (regulerRes.data || []).map(
+        (item) => ({
+          id: item.id_pengajuan,
+          jenis: "REGULER",
+          tanggal_pengajuan: item.tanggal_pengajuan,
+          status: item.status,
+          catatan_mahasiswa: item.catatan_mahasiswa,
+          mahasiswa: item.mahasiswa,
+          nama_program: item.program?.nama_program || "Program Magang",
+          nama_instansi: item.program?.instansi?.nama_instansi || "-",
+          periode_mulai: item.program?.periode_mulai,
+          periode_selesai: item.program?.periode_selesai,
+          dokumen: item.dokumen_pengajuans || [],
+          screenings: item.screenings || [],
+        })
+      );
+
+      const dataMandiri: PengajuanItem[] = (mandiriRes.data || []).map(
+        (item) => ({
+          id: item.id_pengajuan_mandiri,
+          jenis: "MANDIRI",
+          tanggal_pengajuan:
+            item.tanggal_pengajuan || item.created_at || "",
+          status: item.status,
+          catatan_mahasiswa: item.catatan_mahasiswa,
+          mahasiswa: item.mahasiswa,
+          nama_program: item.nama_posisi,
+          nama_instansi: item.nama_instansi,
+          alamat_instansi: item.alamat_instansi,
+          website_instansi: item.website_instansi,
+          email_instansi: item.email_instansi,
+          nama_posisi: item.nama_posisi,
+          deskripsi_pekerjaan: item.deskripsi_pekerjaan,
+          periode_mulai: item.periode_mulai,
+          periode_selesai: item.periode_selesai,
+          link_rekrutmen: item.link_rekrutmen,
+          dokumen: item.dokumen || [],
+          screenings: item.screening || [],
+        })
+      );
+
+      const semuaPengajuan = [...dataReguler, ...dataMandiri].sort(
+        (a, b) =>
+          new Date(b.tanggal_pengajuan).getTime() -
+          new Date(a.tanggal_pengajuan).getTime()
+      );
+
       setProfile(profileRes.data);
-      setPengajuan(pengajuanRes.data || []);
+      setPengajuan(semuaPengajuan);
       setMahasiswaBimbingan(mahasiswaRes.data || []);
       setMataKuliah(mkRes.data || []);
       setCpmks(cpmkRes.data || []);
 
-      setSelectedId((current) => {
-        const list = pengajuanRes.data || [];
-
-        if (current && list.some((item) => item.id_pengajuan === current)) {
+      setSelectedKey((current) => {
+        if (
+          current &&
+          semuaPengajuan.some(
+            (item) => `${item.jenis}-${item.id}` === current
+          )
+        ) {
           return current;
         }
 
-        return list[0]?.id_pengajuan ?? null;
+        return semuaPengajuan[0]
+          ? `${semuaPengajuan[0].jenis}-${semuaPengajuan[0].id}`
+          : null;
       });
     } catch (err) {
       setError(
@@ -273,8 +366,11 @@ export default function DosenDashboardPage() {
   }, [loadData]);
 
   const selectedPengajuan = useMemo(
-    () => pengajuan.find((item) => item.id_pengajuan === selectedId) || null,
-    [pengajuan, selectedId]
+    () =>
+      pengajuan.find(
+        (item) => `${item.jenis}-${item.id}` === selectedKey
+      ) || null,
+    [pengajuan, selectedKey]
   );
 
   const filteredPengajuan = useMemo(() => {
@@ -283,38 +379,51 @@ export default function DosenDashboardPage() {
     return pengajuan.filter((item) => {
       const nama = item.mahasiswa?.nama || "";
       const nim = item.mahasiswa?.nim || "";
-      const program = item.program?.nama_program || "";
 
       const matchSearch =
         !keyword ||
-        `${nama} ${nim} ${program}`.toLowerCase().includes(keyword);
+        `${nama} ${nim} ${item.nama_program} ${item.nama_instansi}`
+          .toLowerCase()
+          .includes(keyword);
+
+      const matchJenis =
+        filterJenis === "SEMUA" || item.jenis === filterJenis;
 
       const matchStatus =
         filterStatus === "SEMUA" || item.status === filterStatus;
 
-      return matchSearch && matchStatus;
+      return matchSearch && matchJenis && matchStatus;
     });
-  }, [pengajuan, search, filterStatus]);
+  }, [pengajuan, search, filterJenis, filterStatus]);
 
   const filteredMahasiswa = useMemo(() => {
     const keyword = searchMahasiswa.toLowerCase().trim();
 
-    return mahasiswaBimbingan.filter((item) => {
-      return (
-        !keyword ||
-        `${item.nama} ${item.nim} ${item.prodi || ""}`
-          .toLowerCase()
-          .includes(keyword)
-      );
-    });
+    return mahasiswaBimbingan.filter((item) =>
+      `${item.nama} ${item.nim} ${item.prodi || ""}`
+        .toLowerCase()
+        .includes(keyword)
+    );
   }, [mahasiswaBimbingan, searchMahasiswa]);
 
+  const regulerCount = pengajuan.filter(
+    (item) => item.jenis === "REGULER"
+  ).length;
+
+  const mandiriCount = pengajuan.filter(
+    (item) => item.jenis === "MANDIRI"
+  ).length;
+
   const pendingCount = pengajuan.filter(
-    (item) => item.status === "MENUNGGU_SCREENING"
+    (item) =>
+      item.status === "MENUNGGU_SCREENING" ||
+      item.status === "MENUNGGU_SCREENING_DOSEN"
   ).length;
 
   const repairCount = pengajuan.filter(
-    (item) => item.status === "PERLU_PERBAIKAN_DOSEN"
+    (item) =>
+      item.status === "PERLU_PERBAIKAN_DOSEN" ||
+      item.status === "PERLU_REVISI_DOSEN"
   ).length;
 
   const approvedCount = pengajuan.filter(
@@ -339,7 +448,7 @@ export default function DosenDashboardPage() {
   };
 
   const handleScreening = async (
-    id: number,
+    item: PengajuanItem,
     hasil: "DISETUJUI" | "DITOLAK" | "PERLU_PERBAIKAN"
   ) => {
     if (
@@ -368,13 +477,20 @@ export default function DosenDashboardPage() {
     setSuccess("");
 
     try {
-      const result = await api.put<ApiResponse<unknown>>(
-        `/dosen/pengajuan-magang/${id}/screening`,
-        {
-          hasil,
-          catatan: catatanScreening.trim() || null,
-        }
-      );
+      const endpoint =
+        item.jenis === "REGULER"
+          ? `/dosen/pengajuan-magang/${item.id}/screening`
+          : `/dosen/pengajuan-magang-mandiri/${item.id}/screening`;
+
+      const hasilBackend =
+        item.jenis === "MANDIRI" && hasil === "PERLU_PERBAIKAN"
+          ? "PERLU_REVISI"
+          : hasil;
+
+      const result = await api.put<ApiResponse<unknown>>(endpoint, {
+        hasil: hasilBackend,
+        catatan: catatanScreening.trim() || null,
+      });
 
       setSuccess(result.message || "Keputusan screening berhasil disimpan.");
       setCatatanScreening("");
@@ -697,31 +813,22 @@ export default function DosenDashboardPage() {
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-                    <StatCard
-                      label="Total Pengajuan"
-                      value={pengajuan.length}
-                      color="bg-[#17708f]"
-                    />
-                    <StatCard
-                      label="Perlu Screening"
-                      value={pendingCount}
-                      color="bg-[#2f6fb5]"
-                    />
-                    <StatCard
-                      label="Perlu Perbaikan"
-                      value={repairCount}
-                      color="bg-[#c07825]"
-                    />
-                    <StatCard
-                      label="Disetujui Dosen"
-                      value={approvedCount}
-                      color="bg-[#257d52]"
-                    />
-                    <StatCard
-                      label="Ditolak Dosen"
-                      value={rejectedCount}
-                      color="bg-[#c0403c]"
-                    />
+                    <StatCard label="Total Pengajuan" value={pengajuan.length} color="bg-[#17708f]" />
+                    <StatCard label="Perlu Screening" value={pendingCount} color="bg-[#2f6fb5]" />
+                    <StatCard label="Perlu Perbaikan" value={repairCount} color="bg-[#c07825]" />
+                    <StatCard label="Disetujui Dosen" value={approvedCount} color="bg-[#257d52]" />
+                    <StatCard label="Ditolak Dosen" value={rejectedCount} color="bg-[#c0403c]" />
+                  </div>
+                </section>
+
+                <section className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-[#e5eaf1] bg-white p-4">
+                    <div className="text-[11px] text-[#64748b]">Pengajuan Reguler</div>
+                    <div className="mt-1 text-2xl font-bold text-[#0f172a]">{regulerCount}</div>
+                  </div>
+                  <div className="rounded-xl border border-[#e5eaf1] bg-white p-4">
+                    <div className="text-[11px] text-[#64748b]">Pengajuan Mandiri</div>
+                    <div className="mt-1 text-2xl font-bold text-[#0f172a]">{mandiriCount}</div>
                   </div>
                 </section>
 
@@ -735,9 +842,30 @@ export default function DosenDashboardPage() {
                       type="search"
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Cari nama, NIM, atau program..."
+                      placeholder="Cari nama, NIM, program, atau instansi..."
                       className="mb-3 h-10 w-full rounded-lg border border-[#cbd5e1] px-3 text-xs outline-none focus:border-[#0f6fd1]"
                     />
+
+                    <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-[#f1f5f9] p-1">
+                      {(["SEMUA", "REGULER", "MANDIRI"] as FilterJenis[]).map((jenis) => (
+                        <button
+                          key={jenis}
+                          type="button"
+                          onClick={() => setFilterJenis(jenis)}
+                          className={`rounded-md px-2 py-2 text-[10px] font-semibold ${
+                            filterJenis === jenis
+                              ? "bg-white text-[#0f6fd1] shadow-sm"
+                              : "text-[#64748b]"
+                          }`}
+                        >
+                          {jenis === "SEMUA"
+                            ? "Semua"
+                            : jenis === "REGULER"
+                              ? "Reguler"
+                              : "Mandiri"}
+                        </button>
+                      ))}
+                    </div>
 
                     <select
                       value={filterStatus}
@@ -745,30 +873,25 @@ export default function DosenDashboardPage() {
                       className="mb-4 h-10 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-xs outline-none focus:border-[#0f6fd1]"
                     >
                       <option value="SEMUA">Semua status</option>
-                      <option value="MENUNGGU_SCREENING">
-                        Menunggu Screening
-                      </option>
-                      <option value="PERLU_PERBAIKAN_DOSEN">
-                        Perlu Perbaikan
-                      </option>
-                      <option value="DISETUJUI_DOSEN">
-                        Disetujui Dosen
-                      </option>
-                      <option value="DITOLAK_DOSEN">
-                        Ditolak Dosen
-                      </option>
+                      <option value="MENUNGGU_SCREENING">Menunggu Screening</option>
+                      <option value="MENUNGGU_SCREENING_DOSEN">Menunggu Screening Dosen</option>
+                      <option value="PERLU_PERBAIKAN_DOSEN">Perlu Perbaikan</option>
+                      <option value="PERLU_REVISI_DOSEN">Perlu Revisi</option>
+                      <option value="DISETUJUI_DOSEN">Disetujui Dosen</option>
+                      <option value="DITOLAK_DOSEN">Ditolak Dosen</option>
                     </select>
 
                     <div className="flex flex-col gap-2">
                       {filteredPengajuan.map((item) => {
-                        const active = selectedId === item.id_pengajuan;
+                        const active =
+                          selectedKey === `${item.jenis}-${item.id}`;
 
                         return (
                           <button
                             type="button"
-                            key={item.id_pengajuan}
+                            key={`${item.jenis}-${item.id}`}
                             onClick={() => {
-                              setSelectedId(item.id_pengajuan);
+                              setSelectedKey(`${item.jenis}-${item.id}`);
                               setCatatanScreening("");
                               setError("");
                               setSuccess("");
@@ -788,18 +911,26 @@ export default function DosenDashboardPage() {
                                   {item.mahasiswa?.nim || "-"}
                                 </div>
                               </div>
-                              <span
-                                className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-semibold ${statusClass(item.status)}`}
-                              >
+                              <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-semibold ${statusClass(item.status)}`}>
                                 {screeningLabel(item.status)}
                               </span>
                             </div>
 
-                            <div className="mt-2 text-xs text-[#334155]">
-                              {item.program?.nama_program || "Program magang"}
+                            <div className="mt-2 flex items-center gap-2">
+                              <span className={`rounded px-2 py-1 text-[9px] font-bold ${
+                                item.jenis === "MANDIRI"
+                                  ? "bg-purple-50 text-purple-700"
+                                  : "bg-blue-50 text-blue-700"
+                              }`}>
+                                {item.jenis}
+                              </span>
+                              <span className="truncate text-xs text-[#334155]">
+                                {item.nama_program}
+                              </span>
                             </div>
+
                             <div className="mt-1 text-[10px] text-[#64748b]">
-                              {item.program?.instansi?.nama_instansi || "-"}
+                              {item.nama_instansi}
                             </div>
                             <div className="mt-2 text-[10px] text-[#94a3b8]">
                               Diajukan {formatDate(item.tanggal_pengajuan)}
@@ -833,43 +964,62 @@ export default function DosenDashboardPage() {
                             </p>
                           </div>
 
-                          <span
-                            className={`rounded-full px-3 py-1.5 text-[10px] font-semibold ${statusClass(selectedPengajuan.status)}`}
-                          >
-                            {screeningLabel(selectedPengajuan.status)}
-                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            <span className={`rounded-full px-3 py-1.5 text-[10px] font-semibold ${
+                              selectedPengajuan.jenis === "MANDIRI"
+                                ? "bg-purple-50 text-purple-700"
+                                : "bg-blue-50 text-blue-700"
+                            }`}>
+                              {selectedPengajuan.jenis}
+                            </span>
+                            <span className={`rounded-full px-3 py-1.5 text-[10px] font-semibold ${statusClass(selectedPengajuan.status)}`}>
+                              {screeningLabel(selectedPengajuan.status)}
+                            </span>
+                          </div>
                         </div>
 
                         <div className="mt-4 grid grid-cols-1 gap-3 rounded-lg bg-[#f8fafc] p-4 sm:grid-cols-2">
-                          <Info
-                            label="NIM"
-                            value={selectedPengajuan.mahasiswa?.nim}
-                          />
-                          <Info
-                            label="Program Studi"
-                            value={selectedPengajuan.mahasiswa?.prodi}
-                          />
-                          <Info
-                            label="Program Magang"
-                            value={selectedPengajuan.program?.nama_program}
-                          />
-                          <Info
-                            label="Instansi"
-                            value={selectedPengajuan.program?.instansi?.nama_instansi}
-                          />
-                          <Info
-                            label="Periode Mulai"
-                            value={formatDate(selectedPengajuan.program?.periode_mulai)}
-                          />
-                          <Info
-                            label="Periode Selesai"
-                            value={formatDate(selectedPengajuan.program?.periode_selesai)}
-                          />
-                          <Info
-                            label="Tanggal Pengajuan"
-                            value={formatDate(selectedPengajuan.tanggal_pengajuan)}
-                          />
+                          <Info label="Nama Mahasiswa" value={selectedPengajuan.mahasiswa?.nama} />
+                          <Info label="NIM" value={selectedPengajuan.mahasiswa?.nim} />
+                          <Info label="Program Studi" value={selectedPengajuan.mahasiswa?.prodi} />
+                          <Info label="Jenis Pengajuan" value={selectedPengajuan.jenis} />
+                          <Info label="Posisi / Program Magang" value={selectedPengajuan.nama_program} />
+                          <Info label="Instansi" value={selectedPengajuan.nama_instansi} />
+                          <Info label="Periode Mulai" value={formatDate(selectedPengajuan.periode_mulai)} />
+                          <Info label="Periode Selesai" value={formatDate(selectedPengajuan.periode_selesai)} />
+                          <Info label="Tanggal Pengajuan" value={formatDate(selectedPengajuan.tanggal_pengajuan)} />
+
+                          {selectedPengajuan.jenis === "MANDIRI" && (
+                            <>
+                              <Info label="Email Instansi" value={selectedPengajuan.email_instansi} />
+                              <Info label="Website Instansi" value={selectedPengajuan.website_instansi} />
+                              <Info label="Alamat Instansi" value={selectedPengajuan.alamat_instansi} />
+                              <Info label="Link Rekrutmen" value={selectedPengajuan.link_rekrutmen} />
+                            </>
+                          )}
                         </div>
+
+                        {selectedPengajuan.deskripsi_pekerjaan && (
+                          <div className="mt-4">
+                            <h3 className="text-xs font-bold text-[#0f172a]">
+                              Deskripsi Pekerjaan
+                            </h3>
+                            <p className="mt-2 whitespace-pre-wrap rounded-lg bg-[#f8fafc] p-3 text-xs leading-relaxed text-[#475569]">
+                              {selectedPengajuan.deskripsi_pekerjaan}
+                            </p>
+                          </div>
+                        )}
+
+                        {selectedPengajuan.catatan_mahasiswa && (
+                          <div className="mt-4">
+                            <h3 className="text-xs font-bold text-[#0f172a]">
+                              Catatan Mahasiswa
+                            </h3>
+                            <p className="mt-2 whitespace-pre-wrap rounded-lg bg-[#f8fafc] p-3 text-xs text-[#475569]">
+                              {selectedPengajuan.catatan_mahasiswa}
+                            </p>
+                          </div>
+                        )}
 
                         <div className="mt-5">
                           <h3 className="font-bold text-[#0f172a]">
@@ -880,45 +1030,48 @@ export default function DosenDashboardPage() {
                           </p>
 
                           <div className="flex flex-col gap-2">
-                            {(selectedPengajuan.dokumen_pengajuans || []).map(
-                              (doc) => {
-                                const documentUrl = getDocumentUrl(doc.url_file);
+                            {selectedPengajuan.dokumen.map((doc, index) => {
+                              const documentUrl = getDocumentUrl(
+                                doc.url_file || doc.file_path || doc.path_file
+                              );
 
-                                return (
-                                  <div
-                                    key={doc.id_dokumen}
-                                    className="flex items-center justify-between gap-3 rounded-lg border border-[#e5eaf1] p-3"
-                                  >
-                                    <div className="min-w-0">
-                                      <div className="truncate text-xs font-semibold text-[#0f172a]">
-                                        {doc.nama_dokumen}
-                                      </div>
-                                      <div className="mt-1 text-[10px] text-[#64748b]">
-                                        {doc.jenis_dokumen || "Dokumen"}
-                                      </div>
+                              return (
+                                <div
+                                  key={
+                                    doc.id_dokumen ||
+                                    doc.id_dokumen_mandiri ||
+                                    index
+                                  }
+                                  className="flex items-center justify-between gap-3 rounded-lg border border-[#e5eaf1] p-3"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="truncate text-xs font-semibold text-[#0f172a]">
+                                      {doc.nama_dokumen}
                                     </div>
-
-                                    {documentUrl ? (
-                                      <a
-                                        href={documentUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="shrink-0 rounded-lg border border-[#cbd5e1] px-3 py-2 text-[10px] font-semibold text-[#0f6fd1] hover:bg-blue-50"
-                                      >
-                                        Buka
-                                      </a>
-                                    ) : (
-                                      <span className="shrink-0 text-[10px] text-red-600">
-                                        URL tidak tersedia
-                                      </span>
-                                    )}
+                                    <div className="mt-1 text-[10px] text-[#64748b]">
+                                      {doc.jenis_dokumen || "Dokumen"}
+                                    </div>
                                   </div>
-                                );
-                              }
-                            )}
 
-                            {(selectedPengajuan.dokumen_pengajuans || []).length ===
-                              0 && (
+                                  {documentUrl ? (
+                                    <a
+                                      href={documentUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="shrink-0 rounded-lg border border-[#cbd5e1] px-3 py-2 text-[10px] font-semibold text-[#0f6fd1] hover:bg-blue-50"
+                                    >
+                                      Buka
+                                    </a>
+                                  ) : (
+                                    <span className="shrink-0 text-[10px] text-red-600">
+                                      URL tidak tersedia
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+
+                            {selectedPengajuan.dokumen.length === 0 && (
                               <div className="rounded-lg bg-[#f8fafc] p-4 text-xs text-[#64748b]">
                                 Belum ada dokumen yang diunggah.
                               </div>
@@ -926,7 +1079,12 @@ export default function DosenDashboardPage() {
                           </div>
                         </div>
 
-                        {selectedPengajuan.status === "MENUNGGU_SCREENING" ? (
+                        {(
+                          selectedPengajuan.status === "MENUNGGU_SCREENING" ||
+                          selectedPengajuan.status === "PERLU_PERBAIKAN_DOSEN" ||
+                          selectedPengajuan.status === "MENUNGGU_SCREENING_DOSEN" ||
+                          selectedPengajuan.status === "PERLU_REVISI_DOSEN"
+                        ) ? (
                           <div className="mt-5 border-t border-[#e5eaf1] pt-5">
                             <h3 className="font-bold text-[#0f172a]">
                               Keputusan Screening
@@ -947,8 +1105,7 @@ export default function DosenDashboardPage() {
                             />
 
                             <p className="mt-1 text-[10px] text-[#64748b]">
-                              Catatan wajib diisi jika memilih Tolak Pengajuan
-                              atau Minta Perbaikan.
+                              Catatan wajib diisi jika memilih Tolak Pengajuan atau Minta Perbaikan.
                             </p>
 
                             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -956,10 +1113,7 @@ export default function DosenDashboardPage() {
                                 type="button"
                                 disabled={submitting}
                                 onClick={() =>
-                                  handleScreening(
-                                    selectedPengajuan.id_pengajuan,
-                                    "DISETUJUI"
-                                  )
+                                  handleScreening(selectedPengajuan, "DISETUJUI")
                                 }
                                 className="min-h-10 rounded-lg bg-[#257d52] px-3 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                               >
@@ -970,10 +1124,7 @@ export default function DosenDashboardPage() {
                                 type="button"
                                 disabled={submitting}
                                 onClick={() =>
-                                  handleScreening(
-                                    selectedPengajuan.id_pengajuan,
-                                    "PERLU_PERBAIKAN"
-                                  )
+                                  handleScreening(selectedPengajuan, "PERLU_PERBAIKAN")
                                 }
                                 className="min-h-10 rounded-lg border border-orange-200 bg-orange-50 px-3 text-xs font-semibold text-orange-700 hover:bg-orange-100 disabled:opacity-50"
                               >
@@ -984,10 +1135,7 @@ export default function DosenDashboardPage() {
                                 type="button"
                                 disabled={submitting}
                                 onClick={() =>
-                                  handleScreening(
-                                    selectedPengajuan.id_pengajuan,
-                                    "DITOLAK"
-                                  )
+                                  handleScreening(selectedPengajuan, "DITOLAK")
                                 }
                                 className="min-h-10 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                               >
@@ -998,27 +1146,34 @@ export default function DosenDashboardPage() {
                         ) : (
                           <div className="mt-5 rounded-lg border border-[#e5eaf1] bg-[#f8fafc] p-4">
                             <div className="text-xs font-bold text-[#0f172a]">
-                              Hasil Screening Terakhir
+                              Riwayat Screening
                             </div>
 
-                            {selectedPengajuan.screenings?.[0] ? (
-                              <>
-                                <div className="mt-2 text-xs font-semibold text-[#334155]">
-                                  {selectedPengajuan.screenings[0].hasil.replaceAll(
-                                    "_",
-                                    " "
-                                  )}
-                                </div>
-                                <div className="mt-1 whitespace-pre-wrap text-xs text-[#475569]">
-                                  {selectedPengajuan.screenings[0].catatan ||
-                                    "Tidak ada catatan screening."}
-                                </div>
-                                <div className="mt-2 text-[10px] text-[#94a3b8]">
-                                  {formatDate(
-                                    selectedPengajuan.screenings[0].tanggal_screening
-                                  )}
-                                </div>
-                              </>
+                            {selectedPengajuan.screenings.length > 0 ? (
+                              <div className="mt-3 flex flex-col gap-3">
+                                {selectedPengajuan.screenings.map((screening, index) => (
+                                  <div
+                                    key={
+                                      screening.id_screening ||
+                                      screening.id_screening_mandiri ||
+                                      index
+                                    }
+                                    className="rounded-lg border border-[#e5eaf1] bg-white p-3"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="text-xs font-semibold text-[#334155]">
+                                        {screening.tahap || "DOSEN"} · {screening.hasil.replaceAll("_", " ")}
+                                      </span>
+                                      <span className="text-[10px] text-[#94a3b8]">
+                                        {formatDate(screening.tanggal_screening)}
+                                      </span>
+                                    </div>
+                                    <p className="mt-2 whitespace-pre-wrap text-xs text-[#475569]">
+                                      {screening.catatan || "Tidak ada catatan screening."}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
                             ) : (
                               <div className="mt-2 text-xs text-[#475569]">
                                 Belum ada catatan screening.
@@ -1042,21 +1197,9 @@ export default function DosenDashboardPage() {
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <StatCard
-                      label="Total CPMK"
-                      value={cpmks.length}
-                      color="bg-[#17708f]"
-                    />
-                    <StatCard
-                      label="Menunggu Pemeriksaan"
-                      value={draftCount}
-                      color="bg-[#b7791f]"
-                    />
-                    <StatCard
-                      label="Terverifikasi"
-                      value={verifiedCount}
-                      color="bg-[#257d52]"
-                    />
+                    <StatCard label="Total CPMK" value={cpmks.length} color="bg-[#17708f]" />
+                    <StatCard label="Menunggu Pemeriksaan" value={draftCount} color="bg-[#b7791f]" />
+                    <StatCard label="Terverifikasi" value={verifiedCount} color="bg-[#257d52]" />
                   </div>
                 </section>
 
@@ -1130,9 +1273,7 @@ export default function DosenDashboardPage() {
                       <textarea
                         rows={4}
                         value={deskripsiCpmk}
-                        onChange={(event) =>
-                          setDeskripsiCpmk(event.target.value)
-                        }
+                        onChange={(event) => setDeskripsiCpmk(event.target.value)}
                         placeholder="Jelaskan kemampuan yang harus dikuasai mahasiswa..."
                         className="w-full resize-y rounded-lg border border-[#cbd5e1] px-3 py-2.5 text-xs outline-none focus:border-[#0f6fd1]"
                         required
@@ -1176,9 +1317,7 @@ export default function DosenDashboardPage() {
                             </div>
                           </div>
 
-                          <span
-                            className={`rounded-full px-3 py-1.5 text-[10px] font-semibold ${cpmkStatusClass(item.status_data)}`}
-                          >
+                          <span className={`rounded-full px-3 py-1.5 text-[10px] font-semibold ${cpmkStatusClass(item.status_data)}`}>
                             {item.status_data}
                           </span>
                         </div>
@@ -1247,13 +1386,8 @@ export default function DosenDashboardPage() {
                       </thead>
                       <tbody>
                         {mataKuliah.map((mk) => (
-                          <tr
-                            key={mk.id_mk}
-                            className="border-b border-[#f1f5f9] last:border-0"
-                          >
-                            <td className="px-3 py-3 font-semibold text-[#0f172a]">
-                              {mk.kode_mk}
-                            </td>
+                          <tr key={mk.id_mk} className="border-b border-[#f1f5f9] last:border-0">
+                            <td className="px-3 py-3 font-semibold text-[#0f172a]">{mk.kode_mk}</td>
                             <td className="px-3 py-3">{mk.nama_mk}</td>
                             <td className="px-3 py-3">{mk.sks}</td>
                             <td className="px-3 py-3">{mk.semester ?? "-"}</td>
@@ -1282,16 +1416,8 @@ export default function DosenDashboardPage() {
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <StatCard
-                      label="Total Mahasiswa Bimbingan"
-                      value={mahasiswaBimbingan.length}
-                      color="bg-[#17708f]"
-                    />
-                    <StatCard
-                      label="Total Pengajuan Magang"
-                      value={pengajuan.length}
-                      color="bg-[#2f6fb5]"
-                    />
+                    <StatCard label="Total Mahasiswa Bimbingan" value={mahasiswaBimbingan.length} color="bg-[#17708f]" />
+                    <StatCard label="Total Pengajuan Magang" value={pengajuan.length} color="bg-[#2f6fb5]" />
                   </div>
                 </section>
 
@@ -1333,16 +1459,9 @@ export default function DosenDashboardPage() {
                       </thead>
                       <tbody>
                         {filteredMahasiswa.map((item, index) => (
-                          <tr
-                            key={item.id_mahasiswa}
-                            className="border-b border-[#f1f5f9] last:border-0 hover:bg-slate-50"
-                          >
-                            <td className="px-3 py-3 text-[#64748b]">
-                              {index + 1}
-                            </td>
-                            <td className="px-3 py-3 font-semibold text-[#0f172a]">
-                              {item.nama}
-                            </td>
+                          <tr key={item.id_mahasiswa} className="border-b border-[#f1f5f9] last:border-0 hover:bg-slate-50">
+                            <td className="px-3 py-3 text-[#64748b]">{index + 1}</td>
+                            <td className="px-3 py-3 font-semibold text-[#0f172a]">{item.nama}</td>
                             <td className="px-3 py-3">{item.nim}</td>
                             <td className="px-3 py-3">{item.prodi || "-"}</td>
                             <td className="px-3 py-3">{item.angkatan || "-"}</td>

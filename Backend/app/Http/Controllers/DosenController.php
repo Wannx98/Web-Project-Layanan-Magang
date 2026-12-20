@@ -10,6 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
+use App\Models\PengajuanMagangMandiri;
+use App\Models\ScreeningMagangMandiri;
 
 class DosenController extends Controller
 {
@@ -216,6 +218,33 @@ class DosenController extends Controller
         ]);
     }
 
+    public function daftarPengajuanMagangMandiri(Request $request)
+    {
+        $dosen = $request->user()->dosen;
+
+        if (!$dosen) {
+            return response()->json([
+                'message' => 'Profil Dosen tidak ditemukan!',
+            ], 404);
+        }
+
+        $pengajuan = PengajuanMagangMandiri::with([
+            'mahasiswa',
+            'dosen',
+            'dokumen',
+            'screening.admin',
+            'screening.dosen',
+        ])
+            ->where('id_dosen', $dosen->id_dosen)
+            ->orderByDesc('created_at')
+            ->get();
+
+        return response()->json([
+            'message' => 'Daftar seluruh pengajuan magang mandiri berhasil diambil.',
+            'total' => $pengajuan->count(),
+            'data' => $pengajuan,
+        ], 200);
+    }
     /**
      * Dosen menyetujui, menolak, atau meminta perbaikan pengajuan magang.
      */
@@ -284,6 +313,88 @@ class DosenController extends Controller
             'message' => 'Screening pengajuan magang berhasil disimpan.',
             'data' => $pengajuan,
         ]);
+    }
+        /**
+     * Dosen melakukan screening pengajuan magang mandiri.
+     */
+    public function screeningPengajuanMagangMandiri(Request $request, $id)
+    {
+        $dosen = $request->user()->dosen;
+
+        if (!$dosen) {
+            return response()->json([
+                'message' => 'Profil Dosen tidak ditemukan.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'hasil' => 'required|in:DISETUJUI,DITOLAK,PERLU_REVISI',
+            'catatan' => 'required_if:hasil,DITOLAK,PERLU_REVISI|nullable|string|max:1000',
+        ], [
+            'hasil.required' => 'Hasil screening wajib dipilih.',
+            'hasil.in' => 'Hasil screening tidak valid.',
+            'catatan.required_if' => 'Catatan wajib diisi jika menolak atau meminta revisi.',
+        ]);
+
+        $pengajuan = DB::transaction(function () use (
+            $id,
+            $dosen,
+            $validated
+        ) {
+            $pengajuan = PengajuanMagangMandiri::where(
+                'id_pengajuan_mandiri',
+                $id
+            )
+                ->where('id_dosen', $dosen->id_dosen)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$pengajuan || !in_array($pengajuan->status, [
+                'MENUNGGU_SCREENING_DOSEN',
+                'PERLU_REVISI_DOSEN',
+            ])) {
+                return null;
+            }
+
+            ScreeningMagangMandiri::create([
+                'id_pengajuan_mandiri' => $pengajuan->id_pengajuan_mandiri,
+                'id_admin' => null,
+                'id_dosen' => $dosen->id_dosen,
+                'tahap' => 'DOSEN',
+                'hasil' => $validated['hasil'],
+                'catatan' => $validated['catatan'] ?? null,
+                'tanggal_screening' => now(),
+            ]);
+
+            $statusBaru = match ($validated['hasil']) {
+                'DISETUJUI' => 'DISETUJUI_DOSEN',
+                'DITOLAK' => 'DITOLAK_DOSEN',
+                'PERLU_REVISI' => 'PERLU_REVISI_DOSEN',
+            };
+
+            $pengajuan->update([
+                'status' => $statusBaru,
+            ]);
+
+            return $pengajuan->fresh();
+        });
+
+        if (!$pengajuan) {
+            return response()->json([
+                'message' => 'Pengajuan tidak ditemukan, bukan wewenang Anda, atau sudah diproses.',
+            ], 404);
+        }
+
+        return response()->json([
+            'message' => 'Screening pengajuan magang mandiri berhasil disimpan.',
+            'data' => $pengajuan->load([
+                'mahasiswa',
+                'dosen',
+                'dokumen',
+                'screening.admin',
+                'screening.dosen',
+            ]),
+        ], 200);
     }
 
     /**
