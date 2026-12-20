@@ -7,8 +7,10 @@ use App\Models\User;
 use App\Models\Dosen;
 use App\Models\Mahasiswa;
 use App\Models\ProgramMagang;
+use App\Models\PengajuanMagangMandiri;
 use App\Models\Instansi;
 use Illuminate\Support\Facades\DB;
+use App\Models\ScreeningMagangMandiri;
 
 class AdminController extends Controller
 {
@@ -44,6 +46,21 @@ class AdminController extends Controller
         return response()->json([
             'message' => 'Akun Dosen berhasil dibuat!'
         ], 201);
+    }
+    public function daftarDosen()
+    {
+        $dosen = Dosen::select(
+            'id_dosen',
+            'nama',
+            'nidn',
+            'email'
+        )->orderBy('nama')->get();
+
+        return response()->json([
+            'message' => 'Berhasil mengambil daftar dosen!',
+            'total' => $dosen->count(),
+            'data' => $dosen,
+        ], 200);
     }
 
     public function assignDosenPembimbing(Request $request)
@@ -180,6 +197,144 @@ class AdminController extends Controller
         return response()->json([
             'message' => 'Program magang berhasil diperiksa!',
             'data' => $program->load('instansi:id_instansi,nama_instansi'),
+        ], 200);
+    }
+    public function daftarPengajuanMagangMandiri(Request $request)
+    {
+        $admin = $request->user()->adminProdi;
+
+        if (!$admin) {
+            return response()->json([
+                'message' => 'Profil Admin Prodi tidak ditemukan!',
+            ], 403);
+        }
+
+        $pengajuan = PengajuanMagangMandiri::with([
+            'mahasiswa:id_mahasiswa,nim,nama,email,prodi',
+            'dosen:id_dosen,nama,nidn',
+            'dokumen',
+            'screening.admin',
+            'screening.dosen',
+        ])
+        ->whereIn('status', [
+            'MENUNGGU_VERIFIKASI_ADMIN',
+            'PERLU_REVISI_ADMIN',
+        ])
+        ->orderByDesc('created_at')
+        ->get();
+
+        return response()->json([
+            'message' => 'Berhasil mengambil daftar pengajuan magang mandiri!',
+            'total' => $pengajuan->count(),
+            'data' => $pengajuan,
+        ], 200);
+    }
+
+    public function showPengajuanMagangMandiri(Request $request, $id)
+    {
+        $admin = $request->user()->adminProdi;
+
+        if (!$admin) {
+            return response()->json([
+                'message' => 'Profil Admin Prodi tidak ditemukan!',
+            ], 403);
+        }
+
+        $pengajuan = PengajuanMagangMandiri::with([
+            'mahasiswa',
+            'dosen',
+            'dokumen',
+            'screening.admin',
+            'screening.dosen',
+        ])->find($id);
+
+        if (!$pengajuan) {
+            return response()->json([
+                'message' => 'Pengajuan magang mandiri tidak ditemukan!',
+            ], 404);
+        }
+
+        return response()->json([
+            'message' => 'Berhasil mengambil detail pengajuan magang mandiri!',
+            'data' => $pengajuan,
+        ], 200);
+    }
+    public function reviewPengajuanMagangMandiri(Request $request, $id)
+    {
+        $admin = $request->user()->adminProdi;
+
+        if (!$admin) {
+            return response()->json([
+                'message' => 'Profil Admin Prodi tidak ditemukan!',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'hasil' => 'required|in:DISETUJUI,DITOLAK,PERLU_REVISI',
+            'catatan' => 'nullable|string',
+        ]);
+
+        $pengajuan = PengajuanMagangMandiri::with('mahasiswa.dosenPembimbing')
+            ->find($id);
+
+        if (!$pengajuan) {
+            return response()->json([
+                'message' => 'Pengajuan magang mandiri tidak ditemukan!',
+            ], 404);
+        }
+
+        if (!in_array($pengajuan->status, [
+            'MENUNGGU_VERIFIKASI_ADMIN',
+            'PERLU_REVISI_ADMIN',
+        ])) {
+            return response()->json([
+                'message' => 'Pengajuan ini tidak sedang menunggu verifikasi Admin!',
+            ], 422);
+        }
+
+        $hasil = $validated['hasil'];
+
+        // Tentukan status berdasarkan hasil review Admin.
+        if ($hasil === 'DISETUJUI') {
+            $dosen = $pengajuan->mahasiswa->dosenPembimbing;
+
+            if (!$dosen) {
+                return response()->json([
+                    'message' => 'Mahasiswa belum memiliki Dosen Pembimbing Akademik!',
+                ], 422);
+            }
+
+            $pengajuan->id_dosen = $dosen->id_dosen;
+            $pengajuan->status = 'MENUNGGU_SCREENING_DOSEN';
+        } elseif ($hasil === 'DITOLAK') {
+            $pengajuan->status = 'DITOLAK_ADMIN';
+        } else {
+            $pengajuan->status = 'PERLU_REVISI_ADMIN';
+        }
+
+        DB::transaction(function () use ($pengajuan, $admin, $validated, $hasil) {
+            $pengajuan->save();
+
+            ScreeningMagangMandiri::create([
+                'id_pengajuan_mandiri' => $pengajuan->id_pengajuan_mandiri,
+                'id_admin' => $admin->id_admin,
+                'id_dosen' => null,
+                'tahap' => 'ADMIN',
+                'hasil' => $hasil,
+                'catatan' => $validated['catatan'] ?? null,
+                'tanggal_screening' => now(),
+            ]);
+        });
+
+        return response()->json([
+            'message' => 'Review pengajuan magang mandiri berhasil disimpan!',
+            'data' => $pengajuan->load([
+                'mahasiswa',
+                'dosen',
+                'dokumen',
+                'screening.admin',
+                'screening.dosen',
+            ]),
         ], 200);
     }
 

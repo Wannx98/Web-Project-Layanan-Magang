@@ -31,6 +31,14 @@ class Mahasiswa extends Model
             'id_mahasiswa'
         );
     }
+    public function pengajuanMagangMandiris(): HasMany
+    {
+        return $this->hasMany(
+            PengajuanMagangMandiri::class,
+            'id_mahasiswa',
+            'id_mahasiswa'
+        );
+    }
     public function rekomendasiAis(): HasMany
     {
     return $this->hasMany(

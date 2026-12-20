@@ -11,6 +11,7 @@ use App\Http\Controllers\InstansiController;
 use App\Http\Controllers\RekomendasiAiController;
 use App\Http\Controllers\AdminMataKuliahController;
 use App\Http\Controllers\PengajuanMagangController;
+use App\Http\Controllers\PengajuanMagangMandiriController;
 
 Route::get('/tes', function () {
     return response()->json([
@@ -65,7 +66,23 @@ Route::middleware(['auth:sanctum', 'role:mahasiswa'])->post(
     '/mahasiswa/pengajuan-magang/{id}/resubmit',
     [PengajuanMagangController::class, 'resubmit']
 );
+// Mahasiswa - Mengajukan magang mandiri
+Route::middleware(['auth:sanctum', 'role:mahasiswa'])->post(
+    '/mahasiswa/pengajuan-magang-mandiri',
+    [PengajuanMagangMandiriController::class, 'store']
+);
 
+// Mahasiswa - Melihat daftar pengajuan mandiri
+Route::middleware(['auth:sanctum', 'role:mahasiswa'])->get(
+    '/mahasiswa/pengajuan-magang-mandiri',
+    [PengajuanMagangMandiriController::class, 'index']
+);
+
+// Mahasiswa - Melihat detail pengajuan mandiri
+Route::middleware(['auth:sanctum', 'role:mahasiswa'])->get(
+    '/mahasiswa/pengajuan-magang-mandiri/{id}',
+    [PengajuanMagangMandiriController::class, 'show']
+);
      //Dosen
 Route::middleware(['auth:sanctum', 'role:dosen'])->get('/dosen/dashboard', function (Request $request) {
     return response()->json([
@@ -172,7 +189,21 @@ Route::middleware(['auth:sanctum', 'role:admin'])->get(
     '/admin/mahasiswa-dpa',
     [AdminController::class, 'daftarMahasiswaDpa']
 );
-
+        // Admin - Melihat daftar dosen untuk penetapan DPA
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/dosen',
+    [AdminController::class, 'daftarDosen']
+);
+// Admin - Melihat detail pengajuan magang mandiri
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/pengajuan-magang-mandiri/{id}',
+    [AdminController::class, 'showPengajuanMagangMandiri']
+);
+// Admin - Review pengajuan magang mandiri
+Route::middleware(['auth:sanctum', 'role:admin'])->put(
+    '/admin/pengajuan-magang-mandiri/{id}/review',
+    [AdminController::class, 'reviewPengajuanMagangMandiri']
+);
         // Admin membuat program magang
 Route::middleware(['auth:sanctum', 'role:admin'])->post(
     '/admin/program-magang',
@@ -187,6 +218,11 @@ Route::middleware(['auth:sanctum', 'role:admin'])->get(
 Route::middleware(['auth:sanctum', 'role:admin'])->put(
     '/admin/program-magang/{id}/review',
     [AdminController::class, 'reviewProgramMagang']
+);
+    // Admin - Melihat daftar pengajuan magang mandiri
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/pengajuan-magang-mandiri',
+    [AdminController::class, 'daftarPengajuanMagangMandiri']
 );
     // Admin - Manajemen Mata Kuliah
 Route::middleware(['auth:sanctum', 'role:admin'])->get(

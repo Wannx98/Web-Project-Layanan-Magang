@@ -52,6 +52,23 @@ class Dosen extends Model
             'id_dosen'
         );
     }
+    public function pengajuanMagangMandiris(): HasMany
+    {
+        return $this->hasMany(
+            PengajuanMagangMandiri::class,
+            'id_dosen',
+            'id_dosen'
+        );
+    }
+
+    public function screeningMagangMandiris(): HasMany
+    {
+        return $this->hasMany(
+            ScreeningMagangMandiri::class,
+            'id_dosen',
+            'id_dosen'
+        );
+    }
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id', 'id');

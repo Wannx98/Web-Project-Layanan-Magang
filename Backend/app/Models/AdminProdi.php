@@ -30,6 +30,15 @@ class AdminProdi extends Model
         );
     }
 
+    public function screeningMagangMandiris(): HasMany
+    {
+        return $this->hasMany(
+            ScreeningMagangMandiri::class,
+            'id_admin',
+            'id_admin'
+        );
+    }
+
     public function pengajuanKonversis(): HasMany
     {
         return $this->hasMany(
