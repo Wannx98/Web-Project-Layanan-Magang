@@ -11,6 +11,8 @@ use App\Models\PengajuanMagangMandiri;
 use App\Models\Instansi;
 use Illuminate\Support\Facades\DB;
 use App\Models\ScreeningMagangMandiri;
+use App\Models\PengajuanMagang;
+use App\Models\Screening;
 
 class AdminController extends Controller
 {
@@ -335,6 +337,182 @@ class AdminController extends Controller
                 'screening.admin',
                 'screening.dosen',
             ]),
+        ], 200);
+    }
+
+        // ========================================
+    // ADMIN - DAFTAR PENGAJUAN MAGANG REGULER
+    // ========================================
+    public function daftarPengajuanMagang(Request $request)
+    {
+        $admin = $request->user()->adminProdi;
+
+        if (!$admin) {
+            return response()->json([
+                'message' => 'Profil Admin Prodi tidak ditemukan!',
+            ], 403);
+        }
+
+        $pengajuan = PengajuanMagang::with([
+            'mahasiswa:id_mahasiswa,nim,nama,email,prodi,angkatan',
+            'dosen:id_dosen,nama,nidn',
+            'program:id_program,nama_program,id_instansi,periode_mulai,periode_selesai',
+            'program.instansi:id_instansi,nama_instansi',
+            'dokumenPengajuans',
+            'screenings.adminProdi',
+            'screenings.dosen',
+        ])
+            ->where('status', 'MENUNGGU_SCREENING')
+            ->whereDoesntHave('screenings', function ($query) {
+                $query->whereNotNull('id_admin');
+            })
+            ->orderByDesc('tanggal_pengajuan')
+            ->get();
+
+        return response()->json([
+            'message' => 'Berhasil mengambil daftar pengajuan magang reguler!',
+            'total' => $pengajuan->count(),
+            'data' => $pengajuan,
+        ], 200);
+    }
+
+
+    // ========================================
+    // ADMIN - DETAIL PENGAJUAN MAGANG REGULER
+    // ========================================
+    public function showPengajuanMagang(Request $request, $id)
+    {
+        $admin = $request->user()->adminProdi;
+
+        if (!$admin) {
+            return response()->json([
+                'message' => 'Profil Admin Prodi tidak ditemukan!',
+            ], 403);
+        }
+
+        $pengajuan = PengajuanMagang::with([
+            'mahasiswa',
+            'dosen',
+            'program.instansi',
+            'program.dokumenPersyaratans',
+            'dokumenPengajuans.dokumenPersyaratan',
+            'screenings.adminProdi',
+            'screenings.dosen',
+        ])->find($id);
+
+        if (!$pengajuan) {
+            return response()->json([
+                'message' => 'Pengajuan magang reguler tidak ditemukan!',
+            ], 404);
+        }
+
+        return response()->json([
+            'message' => 'Berhasil mengambil detail pengajuan magang reguler!',
+            'data' => $pengajuan,
+        ], 200);
+    }
+
+
+    // ========================================
+    // ADMIN - REVIEW PENGAJUAN MAGANG REGULER
+    // ========================================
+    public function reviewPengajuanMagang(Request $request, $id)
+    {
+        $admin = $request->user()->adminProdi;
+
+        if (!$admin) {
+            return response()->json([
+                'message' => 'Profil Admin Prodi tidak ditemukan!',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'hasil' => 'required|in:DISETUJUI,DITOLAK',
+            'catatan' => 'required_if:hasil,DITOLAK|nullable|string|max:1000',
+        ], [
+            'hasil.required' => 'Hasil review wajib dipilih.',
+            'hasil.in' => 'Hasil review tidak valid.',
+            'catatan.required_if' => 'Catatan wajib diisi jika pengajuan ditolak.',
+        ]);
+
+        $pengajuan = DB::transaction(function () use (
+            $id,
+            $admin,
+            $validated
+        ) {
+            $pengajuan = PengajuanMagang::where('id_pengajuan', $id)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$pengajuan) {
+                return 'NOT_FOUND';
+            }
+
+            if ($pengajuan->status !== 'MENUNGGU_SCREENING') {
+                return 'INVALID_STATUS';
+            }
+
+            // Pastikan pengajuan belum pernah diperiksa Admin.
+            $sudahDireview = Screening::where(
+                'id_pengajuan',
+                $pengajuan->id_pengajuan
+            )
+                ->whereNotNull('id_admin')
+                ->exists();
+
+            if ($sudahDireview) {
+                return 'ALREADY_REVIEWED';
+            }
+
+            // Catat hasil pemeriksaan Admin.
+            Screening::create([
+                'id_pengajuan' => $pengajuan->id_pengajuan,
+                'id_dosen' => null,
+                'id_admin' => $admin->id_admin,
+                'tanggal_screening' => now()->toDateString(),
+                'hasil' => $validated['hasil'],
+                'catatan' => $validated['catatan'] ?? null,
+            ]);
+
+            // Jika disetujui, pengajuan tetap menunggu screening Dosen.
+            // Jika ditolak, pengajuan berhenti di tahap Admin.
+            if ($validated['hasil'] === 'DITOLAK') {
+                $pengajuan->update([
+                    'status' => 'DITOLAK_ADMIN',
+                ]);
+            }
+
+            return $pengajuan->fresh([
+                'mahasiswa',
+                'dosen',
+                'program.instansi',
+                'dokumenPengajuans',
+                'screenings.adminProdi',
+                'screenings.dosen',
+            ]);
+        });
+
+        if ($pengajuan === 'NOT_FOUND') {
+            return response()->json([
+                'message' => 'Pengajuan magang tidak ditemukan!',
+            ], 404);
+        }
+
+        if ($pengajuan === 'INVALID_STATUS') {
+            return response()->json([
+                'message' => 'Pengajuan ini tidak sedang menunggu pemeriksaan Admin!',
+            ], 422);
+        }
+
+        if ($pengajuan === 'ALREADY_REVIEWED') {
+            return response()->json([
+                'message' => 'Pengajuan ini sudah pernah diperiksa Admin!',
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Review pengajuan magang reguler berhasil disimpan!',
+            'data' => $pengajuan,
         ], 200);
     }
 

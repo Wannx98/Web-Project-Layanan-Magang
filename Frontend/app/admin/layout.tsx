@@ -31,6 +31,11 @@ const menu = [
     href: "/admin/program-magang",
     icon: "▣",
   },
+  {
+    label: "Pengajuan Magang",
+    href: "/admin/pengajuan-magang",
+    icon: "▧",
+  },
 ];
 
 export default function AdminLayout({
@@ -132,12 +137,12 @@ export default function AdminLayout({
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 lg:p-8 md:pb-8">
           {children}
         </main>
       </div>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-[#e5eaf1] bg-white md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-3 border-t border-[#e5eaf1] bg-white md:hidden">
         {menu.map((item) => {
           const active =
             pathname === item.href ||

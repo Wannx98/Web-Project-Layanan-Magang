@@ -276,6 +276,23 @@ Route::middleware(['auth:sanctum', 'role:admin'])->put(
     '/admin/pengajuan-cpmk/{id}/review',
     [AdminMataKuliahController::class, 'reviewCpmk']
 );
+
+// Admin - Pengajuan magang reguler
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/pengajuan-magang',
+    [AdminController::class, 'daftarPengajuanMagang']
+);
+
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/pengajuan-magang/{id}',
+    [AdminController::class, 'showPengajuanMagang']
+);
+
+Route::middleware(['auth:sanctum', 'role:admin'])->put(
+    '/admin/pengajuan-magang/{id}/review',
+    [AdminController::class, 'reviewPengajuanMagang']
+);
+
 //====================AII SECTION==============================================
 
     // Mahasiswa - Generate rekomendasi AI

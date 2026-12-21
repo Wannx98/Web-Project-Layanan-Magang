@@ -23,7 +23,8 @@ return [
         'http://localhost:3000',
         'http://192.168.100.20:3000',
         'http://127.0.0.1:3000',
-        'https://shepherd-toxic-sunset-routine.trycloudflare.com',
+        'https://agree-briefing-point-packed.trycloudflare.com',
+        "*.trycloudflare.com",
     ],
 
     'allowed_origins_patterns' => [],
