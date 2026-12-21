@@ -93,6 +93,13 @@ type JenisPengajuan = "REGULER" | "MANDIRI";
 type FilterJenis = "SEMUA" | JenisPengajuan;
 type Tab = "screening" | "cpmk" | "mahasiswa";
 
+type FilterStatus =
+  | "SEMUA"
+  | "MENUNGGU_SCREENING"
+  | "PERLU_PERBAIKAN"
+  | "DISETUJUI_DOSEN"
+  | "DITOLAK_DOSEN";
+
 interface PengajuanItem {
   id: number;
   jenis: JenisPengajuan;
@@ -141,9 +148,9 @@ interface Cpmk {
 
 const STATUS_SCREENING: Record<string, string> = {
   MENUNGGU_SCREENING: "Menunggu Screening",
-  MENUNGGU_SCREENING_DOSEN: "Menunggu Screening Dosen",
+  MENUNGGU_SCREENING_DOSEN: "Menunggu Screening",
   PERLU_PERBAIKAN_DOSEN: "Perlu Perbaikan",
-  PERLU_REVISI_DOSEN: "Perlu Revisi",
+  PERLU_REVISI_DOSEN: "Perlu Perbaikan",
   DISETUJUI_DOSEN: "Disetujui Dosen",
   DITOLAK_DOSEN: "Ditolak Dosen",
   MENUNGGU_VERIFIKASI_ADMIN: "Menunggu Admin",
@@ -153,6 +160,27 @@ const STATUS_SCREENING: Record<string, string> = {
   DITERIMA_INSTANSI: "Diterima Instansi",
   DITOLAK_INSTANSI: "Ditolak Instansi",
 };
+
+function getStatusCategory(status: string): FilterStatus | null {
+  switch (status) {
+    case "MENUNGGU_SCREENING":
+    case "MENUNGGU_SCREENING_DOSEN":
+      return "MENUNGGU_SCREENING";
+
+    case "PERLU_PERBAIKAN_DOSEN":
+    case "PERLU_REVISI_DOSEN":
+      return "PERLU_PERBAIKAN";
+
+    case "DISETUJUI_DOSEN":
+      return "DISETUJUI_DOSEN";
+
+    case "DITOLAK_DOSEN":
+      return "DITOLAK_DOSEN";
+
+    default:
+      return null;
+  }
+}
 
 function formatDate(value?: string) {
   if (!value) return "-";
@@ -235,11 +263,10 @@ export default function DosenDashboardPage() {
   const [mataKuliah, setMataKuliah] = useState<MataKuliah[]>([]);
   const [cpmks, setCpmks] = useState<Cpmk[]>([]);
 
-  // Menggunakan gabungan jenis dan ID agar ID Reguler dan Mandiri tidak bentrok.
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   const [filterJenis, setFilterJenis] = useState<FilterJenis>("SEMUA");
-  const [filterStatus, setFilterStatus] = useState("SEMUA");
+  const [filterStatus, setFilterStatus] = useState<FilterStatus>("SEMUA");
   const [search, setSearch] = useState("");
   const [searchMahasiswa, setSearchMahasiswa] = useState("");
 
@@ -389,8 +416,10 @@ export default function DosenDashboardPage() {
       const matchJenis =
         filterJenis === "SEMUA" || item.jenis === filterJenis;
 
+      const kategoriStatus = getStatusCategory(item.status);
+
       const matchStatus =
-        filterStatus === "SEMUA" || item.status === filterStatus;
+        filterStatus === "SEMUA" || kategoriStatus === filterStatus;
 
       return matchSearch && matchJenis && matchStatus;
     });
@@ -869,14 +898,14 @@ export default function DosenDashboardPage() {
 
                     <select
                       value={filterStatus}
-                      onChange={(event) => setFilterStatus(event.target.value)}
+                      onChange={(event) =>
+                        setFilterStatus(event.target.value as FilterStatus)
+                      }
                       className="mb-4 h-10 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-xs outline-none focus:border-[#0f6fd1]"
                     >
-                      <option value="SEMUA">Semua status</option>
+                      <option value="SEMUA">Semua Status</option>
                       <option value="MENUNGGU_SCREENING">Menunggu Screening</option>
-                      <option value="MENUNGGU_SCREENING_DOSEN">Menunggu Screening Dosen</option>
-                      <option value="PERLU_PERBAIKAN_DOSEN">Perlu Perbaikan</option>
-                      <option value="PERLU_REVISI_DOSEN">Perlu Revisi</option>
+                      <option value="PERLU_PERBAIKAN">Perlu Perbaikan</option>
                       <option value="DISETUJUI_DOSEN">Disetujui Dosen</option>
                       <option value="DITOLAK_DOSEN">Ditolak Dosen</option>
                     </select>
