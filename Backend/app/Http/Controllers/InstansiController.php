@@ -6,6 +6,8 @@ use Illuminate\Http\Request;
 use App\Models\ProgramMagang;
 use Illuminate\Support\Facades\DB;
 use App\Models\PengajuanMagang;
+use App\Models\Screening;
+
 
 class InstansiController extends Controller
 {
@@ -209,23 +211,41 @@ class InstansiController extends Controller
             'message' => 'Pengajuan program magang berhasil dihapus!',
         ], 200);
     }
+    
+    // ========================================
+    // INSTANSI - DAFTAR PELAMAR
+    // ========================================
     public function daftarKandidat(Request $request)
     {
         $instansi = $request->user()->instansi;
 
         if (!$instansi) {
             return response()->json([
-                'message' => 'Data instansi tidak ditemukan.'
+                'message' => 'Data instansi tidak ditemukan.',
             ], 404);
         }
 
         $kandidat = PengajuanMagang::with([
             'mahasiswa:id_mahasiswa,nim,nama,email,prodi,angkatan',
             'program:id_program,id_instansi,nama_program',
-            'dokumenPengajuans:id_dokumen,id_pengajuan,nama_dokumen,jenis_dokumen,url_file,tanggal_upload,status_verifikasi',
-            'screenings:id_screening,id_pengajuan,id_dosen,id_admin,tanggal_screening,hasil,catatan',
+            'dokumenPengajuans',
+            'screenings.adminProdi',
+            'screenings.dosen',
+            'screenings.instansi',
         ])
-        ->where('status', 'MENUNGGU_KONFIRMASI_INSTANSI')
+        ->whereIn('status', [
+            'DISETUJUI_DOSEN',
+            'DITERIMA_INSTANSI',
+            'DITOLAK_INSTANSI',
+        ])
+        ->whereHas('screenings', function ($query) {
+            $query->whereNotNull('id_admin')
+                ->where('hasil', 'DISETUJUI');
+        })
+        ->whereHas('screenings', function ($query) {
+            $query->whereNotNull('id_dosen')
+                ->where('hasil', 'DISETUJUI');
+        })
         ->whereHas('program', function ($query) use ($instansi) {
             $query->where('id_instansi', $instansi->id_instansi);
         })
@@ -233,9 +253,232 @@ class InstansiController extends Controller
         ->get();
 
         return response()->json([
-            'message' => 'Daftar kandidat berhasil diambil.',
+            'message' => 'Daftar pelamar magang berhasil diambil.',
             'total' => $kandidat->count(),
             'data' => $kandidat,
-        ]);
+        ], 200);
     }
+
+
+    // ========================================
+    // INSTANSI - DETAIL PELAMAR
+    // ========================================
+    public function detailKandidat(Request $request, $id)
+    {
+        $instansi = $request->user()->instansi;
+
+        if (!$instansi) {
+            return response()->json([
+                'message' => 'Data instansi tidak ditemukan.',
+            ], 404);
+        }
+
+        $kandidat = PengajuanMagang::with([
+            'mahasiswa.dosenPembimbing',
+            'program.instansi',
+            'program.dokumenPersyaratans',
+            'dokumenPengajuans.dokumenPersyaratan',
+            'screenings.adminProdi',
+            'screenings.dosen',
+            'screenings.instansi',
+        ])
+        ->where('id_pengajuan', $id)
+        ->whereIn('status', [
+            'DISETUJUI_DOSEN',
+            'DITERIMA_INSTANSI',
+            'DITOLAK_INSTANSI',
+        ])
+        ->whereHas('screenings', function ($query) {
+            $query->whereNotNull('id_admin')
+                ->where('hasil', 'DISETUJUI');
+        })
+        ->whereHas('screenings', function ($query) {
+            $query->whereNotNull('id_dosen')
+                ->where('hasil', 'DISETUJUI');
+        })
+        ->whereHas('program', function ($query) use ($instansi) {
+            $query->where('id_instansi', $instansi->id_instansi);
+        })
+        ->first();
+
+        if (!$kandidat) {
+            return response()->json([
+                'message' => 'Pelamar tidak ditemukan atau belum melewati seluruh screening.',
+            ], 404);
+        }
+
+        return response()->json([
+            'message' => 'Detail pelamar berhasil diambil.',
+            'data' => $kandidat,
+        ], 200);
+    }
+
+
+    // ========================================
+    // INSTANSI - REVIEW PELAMAR
+    // ========================================
+    public function reviewKandidat(Request $request, $id)
+    {
+        $instansi = $request->user()->instansi;
+
+        if (!$instansi) {
+            return response()->json([
+                'message' => 'Data instansi tidak ditemukan.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'hasil' => 'required|in:DISETUJUI,DITOLAK',
+            'catatan' => 'required_if:hasil,DITOLAK|nullable|string|max:1000',
+        ], [
+            'hasil.required' => 'Keputusan wajib dipilih.',
+            'hasil.in' => 'Keputusan tidak valid.',
+            'catatan.required_if' => 'Catatan wajib diisi jika pelamar ditolak.',
+        ]);
+
+        $hasil = $validated['hasil'];
+
+        $result = DB::transaction(function () use (
+            $id,
+            $instansi,
+            $validated,
+            $hasil
+        ) {
+            $pengajuan = PengajuanMagang::where(
+                'id_pengajuan',
+                $id
+            )->lockForUpdate()->first();
+
+            if (!$pengajuan) {
+                return 'NOT_FOUND';
+            }
+
+            $programMilikInstansi = ProgramMagang::where(
+                'id_program',
+                $pengajuan->id_program
+            )
+            ->where('id_instansi', $instansi->id_instansi)
+            ->exists();
+
+            if (!$programMilikInstansi) {
+                return 'NOT_FOUND';
+            }
+
+            if ($pengajuan->status !== 'DISETUJUI_DOSEN') {
+                return 'INVALID_STATUS';
+            }
+
+            $adminApproved = Screening::where('id_pengajuan', $id)
+                ->whereNotNull('id_admin')
+                ->where('hasil', 'DISETUJUI')
+                ->exists();
+
+            $dosenApproved = Screening::where('id_pengajuan', $id)
+                ->whereNotNull('id_dosen')
+                ->where('hasil', 'DISETUJUI')
+                ->exists();
+
+            if (!$adminApproved || !$dosenApproved) {
+                return 'SCREENING_NOT_COMPLETE';
+            }
+
+            Screening::create([
+                'id_pengajuan' => $id,
+                'id_dosen' => null,
+                'id_admin' => null,
+                'id_instansi' => $instansi->id_instansi,
+                'tanggal_screening' => now()->toDateString(),
+                'hasil' => $hasil,
+                'catatan' => $validated['catatan'] ?? null,
+            ]);
+
+            $pengajuan->update([
+                'status' => $hasil === 'DISETUJUI'
+                    ? 'DITERIMA_INSTANSI'
+                    : 'DITOLAK_INSTANSI',
+            ]);
+
+            return $pengajuan->fresh([
+                'mahasiswa',
+                'program.instansi',
+                'dokumenPengajuans.dokumenPersyaratan',
+                'screenings.adminProdi',
+                'screenings.dosen',
+                'screenings.instansi',
+            ]);
+        });
+
+        if ($result === 'NOT_FOUND') {
+            return response()->json([
+                'message' => 'Pelamar tidak ditemukan.',
+            ], 404);
+        }
+
+        if ($result === 'INVALID_STATUS') {
+            return response()->json([
+                'message' => 'Pelamar tidak sedang menunggu keputusan Instansi.',
+            ], 422);
+        }
+
+        if ($result === 'SCREENING_NOT_COMPLETE') {
+            return response()->json([
+                'message' => 'Screening Dosen dan Admin belum lengkap.',
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Keputusan Instansi berhasil disimpan.',
+            'data' => $result,
+        ], 200);
+    }
+
+
+    public function profile(Request $request)
+    {
+        $instansi = $request->user()->instansi;
+
+        if (!$instansi) {
+            return response()->json([
+                'message' => 'Profil Instansi tidak ditemukan.',
+            ], 404);
+        }
+
+        return response()->json([
+            'message' => 'Berhasil mengambil profil Instansi.',
+            'data' => $instansi->load('user:id,name,email'),
+        ], 200);
+    }
+
+    public function updateProfile(Request $request)
+    {
+        $instansi = $request->user()->instansi;
+
+        if (!$instansi) {
+            return response()->json([
+                'message' => 'Profil Instansi tidak ditemukan.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'nama_instansi' => 'required|string|max:150',
+            'alamat' => 'required|string|max:1000',
+            'website' => 'nullable|url|max:255',
+            'kontak_email' => 'required|email|max:255',
+        ], [
+            'nama_instansi.required' => 'Nama instansi wajib diisi.',
+            'alamat.required' => 'Alamat instansi wajib diisi.',
+            'website.url' => 'Format website tidak valid.',
+            'kontak_email.required' => 'Email kontak wajib diisi.',
+            'kontak_email.email' => 'Format email kontak tidak valid.',
+        ]);
+
+        $instansi->update($validated);
+
+        return response()->json([
+            'message' => 'Profil Instansi berhasil diperbarui.',
+            'data' => $instansi->fresh()->load('user:id,name,email'),
+        ], 200);
+    }
+
+
 }

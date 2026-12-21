@@ -516,4 +516,18 @@ class AdminController extends Controller
         ], 200);
     }
 
+    public function daftarInstansi()
+    {
+        $instansi = Instansi::select(
+            'id_instansi',
+            'nama_instansi'
+        )->orderBy('nama_instansi')->get();
+
+        return response()->json([
+            'message' => 'Berhasil mengambil daftar instansi!',
+            'total' => $instansi->count(),
+            'data' => $instansi,
+        ], 200);
+    }
+
 }   

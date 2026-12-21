@@ -182,6 +182,29 @@ Route::middleware(['auth:sanctum', 'role:instansi'])->get(
     '/instansi/kandidat',
     [InstansiController::class, 'daftarKandidat']
 );
+Route::middleware(['auth:sanctum', 'role:instansi'])->group(function () {
+    Route::get(
+        '/instansi/kandidat/{id}',
+        [InstansiController::class, 'detailKandidat']
+    );
+});
+
+Route::middleware(['auth:sanctum', 'role:instansi'])->put(
+    '/instansi/kandidat/{id}/review',
+    [InstansiController::class, 'reviewKandidat']
+);
+
+Route::middleware(['auth:sanctum', 'role:instansi'])->group(function () {
+    Route::get(
+        '/instansi/profile',
+        [InstansiController::class, 'profile']
+    );
+
+    Route::put(
+        '/instansi/profile',
+        [InstansiController::class, 'updateProfile']
+    );
+});
 
      //===================================Admin SECTION================================================================================
 Route::middleware(['auth:sanctum', 'role:admin'])->get('/admin/dashboard', function (Request $request) {
@@ -291,6 +314,10 @@ Route::middleware(['auth:sanctum', 'role:admin'])->get(
 Route::middleware(['auth:sanctum', 'role:admin'])->put(
     '/admin/pengajuan-magang/{id}/review',
     [AdminController::class, 'reviewPengajuanMagang']
+);
+Route::middleware(['auth:sanctum', 'role:admin'])->get(
+    '/admin/instansi',
+    [AdminController::class, 'daftarInstansi']
 );
 
 //====================AII SECTION==============================================

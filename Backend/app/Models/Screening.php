@@ -17,6 +17,7 @@ class Screening extends Model
         'id_pengajuan',
         'id_dosen',
         'id_admin',
+        'id_instansi',
         'tanggal_screening',
         'hasil',
         'catatan',
@@ -43,6 +44,14 @@ class Screening extends Model
             Dosen::class,
             'id_dosen',
             'id_dosen'
+        );
+    }
+    public function instansi()
+    {
+        return $this->belongsTo(
+            \App\Models\Instansi::class,
+            'id_instansi',
+            'id_instansi'
         );
     }
 }
