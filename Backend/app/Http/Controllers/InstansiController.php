@@ -234,7 +234,7 @@ class InstansiController extends Controller
             'screenings.instansi',
         ])
         ->whereIn('status', [
-            'DISETUJUI_DOSEN',
+            'DISETUJUI_ADMIN',
             'DITERIMA_INSTANSI',
             'DITOLAK_INSTANSI',
         ])
@@ -284,7 +284,7 @@ class InstansiController extends Controller
         ])
         ->where('id_pengajuan', $id)
         ->whereIn('status', [
-            'DISETUJUI_DOSEN',
+            'DISETUJUI_ADMIN',
             'DITERIMA_INSTANSI',
             'DITOLAK_INSTANSI',
         ])
@@ -364,7 +364,7 @@ class InstansiController extends Controller
                 return 'NOT_FOUND';
             }
 
-            if ($pengajuan->status !== 'DISETUJUI_DOSEN') {
+            if ($pengajuan->status !== 'DISETUJUI_ADMIN') {
                 return 'INVALID_STATUS';
             }
 

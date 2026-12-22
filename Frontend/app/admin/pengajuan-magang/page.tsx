@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -12,14 +13,8 @@ type ApiResponse<T> = {
 
 type Jenis = "REGULER" | "MANDIRI";
 type FilterJenis = "SEMUA" | Jenis;
-
-type StatusFilter =
-  | "SEMUA"
-  | "MENUNGGU"
-  | "DISETUJUI"
-  | "DITOLAK"
-  | "PERLU_REVISI"
-  | "LAINNYA";
+type StatusFilter = "SEMUA" | "MENUNGGU" | "DISETUJUI" | "DITOLAK";
+type RiwayatStatusFilter = "SEMUA" | "DISETUJUI" | "DITOLAK";
 
 interface Mahasiswa {
   id_mahasiswa: number;
@@ -49,6 +44,7 @@ interface Screening {
   tahap?: string;
   admin?: { nama?: string };
   dosen?: { nama?: string };
+  admin_prodi?: { nama?: string };
 }
 
 interface Instansi {
@@ -105,7 +101,6 @@ interface PengajuanItem {
   alamat_instansi?: string;
   website_instansi?: string;
   email_instansi?: string;
-  nama_posisi?: string;
   deskripsi_pekerjaan?: string;
   periode_mulai?: string;
   periode_selesai?: string;
@@ -119,10 +114,11 @@ const STATUS_LABEL: Record<string, string> = {
   MENUNGGU_SCREENING: "Menunggu Screening Dosen",
   MENUNGGU_VERIFIKASI_ADMIN: "Menunggu Verifikasi Admin",
   MENUNGGU_SCREENING_DOSEN: "Menunggu Screening Dosen",
-  PERLU_REVISI_ADMIN: "Perlu Revisi Admin",
+  PERLU_REVISI_ADMIN: "Menunggu Review Admin",
   PERLU_PERBAIKAN_DOSEN: "Perlu Perbaikan Dosen",
   PERLU_REVISI_DOSEN: "Perlu Revisi Dosen",
   DISETUJUI_DOSEN: "Disetujui Dosen",
+  DISETUJUI_ADMIN: "Disetujui Admin",
   DITOLAK_DOSEN: "Ditolak Dosen",
   DITOLAK_ADMIN: "Ditolak Admin",
   MENUNGGU_KONFIRMASI_INSTANSI: "Menunggu Konfirmasi Instansi",
@@ -132,36 +128,6 @@ const STATUS_LABEL: Record<string, string> = {
 
 function statusLabel(status: string) {
   return STATUS_LABEL[status] || status.replaceAll("_", " ");
-}
-
-function getStatusCategory(status: string): StatusFilter {
-  if (
-    status === "MENUNGGU_SCREENING" ||
-    status === "MENUNGGU_VERIFIKASI_ADMIN"
-  ) {
-    return "MENUNGGU";
-  }
-
-  if (
-    status === "MENUNGGU_SCREENING_DOSEN" ||
-    status === "DISETUJUI_DOSEN"
-  ) {
-    return "DISETUJUI";
-  }
-
-  if (status === "DITOLAK_ADMIN" || status === "DITOLAK_DOSEN") {
-    return "DITOLAK";
-  }
-
-  if (
-    status === "PERLU_REVISI_ADMIN" ||
-    status === "PERLU_PERBAIKAN_DOSEN" ||
-    status === "PERLU_REVISI_DOSEN"
-  ) {
-    return "PERLU_REVISI";
-  }
-
-  return "LAINNYA";
 }
 
 function statusClass(status: string) {
@@ -230,29 +196,65 @@ function Info({
   );
 }
 
+function isWaitingAdmin(item: PengajuanItem) {
+  if (item.jenis === "REGULER") {
+    return item.status === "DISETUJUI_DOSEN";
+  }
+
+  return (
+    item.status === "MENUNGGU_VERIFIKASI_ADMIN" ||
+    item.status === "PERLU_REVISI_ADMIN"
+  );
+}
+
+function getAdminDecision(item: PengajuanItem) {
+  if (item.jenis === "REGULER") {
+    if (item.status === "DISETUJUI_ADMIN") return "DISETUJUI";
+    if (item.status === "DITOLAK_ADMIN") return "DITOLAK";
+    return null;
+  }
+
+  if (item.status === "MENUNGGU_SCREENING_DOSEN") {
+    return "DISETUJUI";
+  }
+
+  if (item.status === "DITOLAK_ADMIN") {
+    return "DITOLAK";
+  }
+
+  const adminScreening = item.screenings.find(
+    (screening) =>
+      screening.tahap === "ADMIN" ||
+      Boolean(screening.admin) ||
+      Boolean(screening.admin_prodi)
+  );
+
+  if (adminScreening?.hasil === "DISETUJUI") return "DISETUJUI";
+  if (adminScreening?.hasil === "DITOLAK") return "DITOLAK";
+
+  return null;
+}
+
 export default function AdminPengajuanMagangPage() {
   const router = useRouter();
 
   const [pengajuanReguler, setPengajuanReguler] = useState<PengajuanItem[]>([]);
   const [pengajuanMandiri, setPengajuanMandiri] = useState<PengajuanItem[]>([]);
 
+  // Filter daftar aktif
   const [filterJenis, setFilterJenis] = useState<FilterJenis>("SEMUA");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("MENUNGGU");
+  const [search, setSearch] = useState("");
 
-  // Filter Reguler dan Mandiri sengaja dipisahkan.
-  const [searchReguler, setSearchReguler] = useState("");
-  const [searchMandiri, setSearchMandiri] = useState("");
-
-  const [statusReguler, setStatusReguler] =
-    useState<StatusFilter>("MENUNGGU");
-  const [statusMandiri, setStatusMandiri] =
-    useState<StatusFilter>("MENUNGGU");
+  // Filter riwayat dibuat terpisah
+  const [filterRiwayatJenis, setFilterRiwayatJenis] =
+    useState<FilterJenis>("SEMUA");
+  const [statusRiwayatFilter, setStatusRiwayatFilter] =
+    useState<RiwayatStatusFilter>("SEMUA");
+  const [searchRiwayat, setSearchRiwayat] = useState("");
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [catatan, setCatatan] = useState("");
-
-  const [hasilReview, setHasilReview] = useState<
-    "DISETUJUI" | "DITOLAK" | "PERLU_REVISI"
-  >("DISETUJUI");
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -308,7 +310,6 @@ export default function AdminPengajuanMagangPage() {
           alamat_instansi: item.alamat_instansi,
           website_instansi: item.website_instansi,
           email_instansi: item.email_instansi,
-          nama_posisi: item.nama_posisi,
           deskripsi_pekerjaan: item.deskripsi_pekerjaan,
           periode_mulai: item.periode_mulai,
           periode_selesai: item.periode_selesai,
@@ -325,15 +326,18 @@ export default function AdminPengajuanMagangPage() {
       setSelectedKey((current) => {
         const semua = [...reguler, ...mandiri];
 
-        if (current && semua.some((item) => `${item.jenis}-${item.id}` === current)) {
+        if (
+          current &&
+          semua.some(
+            (item) => `${item.jenis}-${item.id}` === current
+          )
+        ) {
           return current;
         }
 
         const defaultItem =
-          reguler.find((item) => item.status === "MENUNGGU_SCREENING") ||
-          mandiri.find(
-            (item) => item.status === "MENUNGGU_VERIFIKASI_ADMIN"
-          ) ||
+          reguler.find(isWaitingAdmin) ||
+          mandiri.find(isWaitingAdmin) ||
           reguler[0] ||
           mandiri[0];
 
@@ -356,130 +360,117 @@ export default function AdminPengajuanMagangPage() {
     loadData();
   }, [loadData]);
 
-  const filteredReguler = useMemo(() => {
-    const keyword = searchReguler.toLowerCase().trim();
-
-    return pengajuanReguler.filter((item) => {
-      const matchSearch =
-        !keyword ||
-        `${item.mahasiswa?.nama || ""} ${item.mahasiswa?.nim || ""} ${
-          item.nama_program
-        } ${item.nama_instansi}`.toLowerCase().includes(keyword);
-
-      const matchStatus =
-        statusReguler === "SEMUA" ||
-        getStatusCategory(item.status) === statusReguler;
-
-      return matchSearch && matchStatus;
-    });
-  }, [pengajuanReguler, searchReguler, statusReguler]);
-
-  const filteredMandiri = useMemo(() => {
-    const keyword = searchMandiri.toLowerCase().trim();
-
-    return pengajuanMandiri.filter((item) => {
-      const matchSearch =
-        !keyword ||
-        `${item.mahasiswa?.nama || ""} ${item.mahasiswa?.nim || ""} ${
-          item.nama_program
-        } ${item.nama_instansi}`.toLowerCase().includes(keyword);
-
-      const matchStatus =
-        statusMandiri === "SEMUA" ||
-        getStatusCategory(item.status) === statusMandiri;
-
-      return matchSearch && matchStatus;
-    });
-  }, [pengajuanMandiri, searchMandiri, statusMandiri]);
-
-  const filteredPengajuan = useMemo(() => {
-    let result: PengajuanItem[] = [];
-
-    if (filterJenis === "SEMUA" || filterJenis === "REGULER") {
-      result = [...result, ...filteredReguler];
-    }
-
-    if (filterJenis === "SEMUA" || filterJenis === "MANDIRI") {
-      result = [...result, ...filteredMandiri];
-    }
-
-    return result.sort(
-      (a, b) =>
-        new Date(b.tanggal_pengajuan).getTime() -
-        new Date(a.tanggal_pengajuan).getTime()
-    );
-  }, [filterJenis, filteredReguler, filteredMandiri]);
+  const semuaPengajuan = useMemo(
+    () => [...pengajuanReguler, ...pengajuanMandiri],
+    [pengajuanReguler, pengajuanMandiri]
+  );
 
   const selectedPengajuan = useMemo(
     () =>
-      [...pengajuanReguler, ...pengajuanMandiri].find(
+      semuaPengajuan.find(
         (item) => `${item.jenis}-${item.id}` === selectedKey
       ) || null,
-    [pengajuanReguler, pengajuanMandiri, selectedKey]
+    [semuaPengajuan, selectedKey]
   );
 
-  const pendingReguler = pengajuanReguler.filter(
-    (item) => item.status === "MENUNGGU_SCREENING"
+  const matchSearch = (item: PengajuanItem, keywordInput: string) => {
+    const keyword = keywordInput.toLowerCase().trim();
+
+    if (!keyword) return true;
+
+    return `${item.mahasiswa?.nama || ""} ${
+      item.mahasiswa?.nim || ""
+    } ${item.nama_program} ${item.nama_instansi}`
+      .toLowerCase()
+      .includes(keyword);
+  };
+
+  // Daftar pengajuan aktif
+  const daftarAktif = useMemo(() => {
+    return semuaPengajuan
+      .filter(
+        (item) =>
+          filterJenis === "SEMUA" || item.jenis === filterJenis
+      )
+      .filter((item) => matchSearch(item, search))
+      .filter(isWaitingAdmin)
+      .sort(
+        (a, b) =>
+          new Date(b.tanggal_pengajuan).getTime() -
+          new Date(a.tanggal_pengajuan).getTime()
+      );
+  }, [semuaPengajuan, filterJenis, search]);
+
+  const daftarAktifTampil = useMemo(() => {
+    if (statusFilter === "MENUNGGU" || statusFilter === "SEMUA") {
+      return daftarAktif;
+    }
+
+    return [];
+  }, [daftarAktif, statusFilter]);
+
+  // Riwayat pengajuan dengan filter mandiri
+  const riwayatPengajuan = useMemo(() => {
+    return semuaPengajuan
+      .filter(
+        (item) =>
+          filterRiwayatJenis === "SEMUA" ||
+          item.jenis === filterRiwayatJenis
+      )
+      .filter((item) => matchSearch(item, searchRiwayat))
+      .filter((item) => {
+        const decision = getAdminDecision(item);
+
+        if (statusRiwayatFilter === "DISETUJUI") {
+          return decision === "DISETUJUI";
+        }
+
+        if (statusRiwayatFilter === "DITOLAK") {
+          return decision === "DITOLAK";
+        }
+
+        return decision !== null;
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.tanggal_pengajuan).getTime() -
+          new Date(a.tanggal_pengajuan).getTime()
+      );
+  }, [
+    semuaPengajuan,
+    filterRiwayatJenis,
+    statusRiwayatFilter,
+    searchRiwayat,
+  ]);
+
+  const pendingCount = semuaPengajuan.filter(isWaitingAdmin).length;
+
+  const approvedCount = semuaPengajuan.filter(
+    (item) => getAdminDecision(item) === "DISETUJUI"
   ).length;
 
-  const pendingMandiri = pengajuanMandiri.filter(
-    (item) => item.status === "MENUNGGU_VERIFIKASI_ADMIN"
+  const rejectedCount = semuaPengajuan.filter(
+    (item) => getAdminDecision(item) === "DITOLAK"
   ).length;
 
-  const approvedCount = [...pengajuanReguler, ...pengajuanMandiri].filter(
-    (item) =>
-      item.screenings.some(
-        (screening) =>
-          screening.tahap === "ADMIN" && screening.hasil === "DISETUJUI"
-      ) ||
-      item.status === "MENUNGGU_SCREENING_DOSEN" ||
-      item.status === "DISETUJUI_DOSEN"
-  ).length;
-
-  const rejectedCount = [...pengajuanReguler, ...pengajuanMandiri].filter(
-    (item) =>
-      item.status === "DITOLAK_ADMIN" ||
-      item.status === "DITOLAK_DOSEN"
-  ).length;
-
-  const isWaitingAdmin = (item: PengajuanItem) =>
-    item.jenis === "REGULER"
-      ? item.status === "MENUNGGU_SCREENING" &&
-        !item.screenings.some(
-          (screening) => screening.tahap === "ADMIN"
-        )
-      : item.status === "MENUNGGU_VERIFIKASI_ADMIN" ||
-        item.status === "PERLU_REVISI_ADMIN";
-
-  const handleReview = async (
-    hasil: "DISETUJUI" | "DITOLAK" | "PERLU_REVISI"
-  ) => {
+  const handleReview = async (hasil: "DISETUJUI" | "DITOLAK") => {
     if (!selectedPengajuan) return;
 
-    if (
-      (hasil === "DITOLAK" || hasil === "PERLU_REVISI") &&
-      !catatan.trim()
-    ) {
-      setError("Catatan wajib diisi untuk penolakan atau permintaan revisi.");
+    if (!isWaitingAdmin(selectedPengajuan)) {
+      setError("Pengajuan ini tidak sedang menunggu keputusan Admin.");
       return;
     }
 
-    if (
-      selectedPengajuan.jenis === "REGULER" &&
-      hasil === "PERLU_REVISI"
-    ) {
-      setError("Pengajuan Reguler hanya mendukung keputusan Setujui atau Tolak.");
+    if (hasil === "DITOLAK" && !catatan.trim()) {
+      setError("Catatan wajib diisi jika pengajuan ditolak.");
       return;
     }
 
-    const label =
-      hasil === "DISETUJUI"
-        ? "menyetujui"
-        : hasil === "DITOLAK"
-          ? "menolak"
-          : "meminta revisi";
+    const label = hasil === "DISETUJUI" ? "menyetujui" : "menolak";
 
-    if (!window.confirm(`Yakin ingin ${label} pengajuan ini?`)) return;
+    if (!window.confirm(`Yakin ingin ${label} pengajuan ini?`)) {
+      return;
+    }
 
     setSubmitting(true);
     setError("");
@@ -496,13 +487,18 @@ export default function AdminPengajuanMagangPage() {
         catatan: catatan.trim() || null,
       });
 
-      setSuccess(result.message || "Review pengajuan berhasil disimpan.");
+      setSuccess(
+        result.message || "Review pengajuan berhasil disimpan."
+      );
+
       setCatatan("");
 
       await loadData();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Gagal menyimpan review."
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan review."
       );
     } finally {
       setSubmitting(false);
@@ -512,6 +508,13 @@ export default function AdminPengajuanMagangPage() {
   const handleLogout = () => {
     removeAuthToken();
     router.replace("/login");
+  };
+
+  const pilihPengajuan = (item: PengajuanItem) => {
+    setSelectedKey(`${item.jenis}-${item.id}`);
+    setCatatan("");
+    setError("");
+    setSuccess("");
   };
 
   if (loading) {
@@ -588,12 +591,12 @@ export default function AdminPengajuanMagangPage() {
           <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <StatCard
               label="Total Pengajuan"
-              value={pengajuanReguler.length + pengajuanMandiri.length}
+              value={semuaPengajuan.length}
               color="bg-[#17708f]"
             />
             <StatCard
               label="Menunggu Verifikasi"
-              value={pendingReguler + pendingMandiri}
+              value={pendingCount}
               color="bg-[#2f6fb5]"
             />
             <StatCard
@@ -608,190 +611,259 @@ export default function AdminPengajuanMagangPage() {
             />
           </section>
 
-          <section className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-[#e5eaf1] bg-white p-4">
-              <div className="text-[11px] text-[#64748b]">
-                Pengajuan Reguler
-              </div>
-              <div className="mt-1 text-2xl font-bold text-[#0f172a]">
-                {pengajuanReguler.length}
-              </div>
-            </div>
+          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(340px,0.9fr)_minmax(0,1.4fr)]">
+            <div className="flex min-w-0 flex-col gap-5">
+              {/* DAFTAR PENGAJUAN AKTIF */}
+              <section className="rounded-xl border border-[#e5eaf1] bg-white p-4 shadow-sm sm:p-5">
+                <h2 className="mb-4 font-bold text-[#0f172a]">
+                  Daftar Pengajuan Aktif
+                </h2>
 
-            <div className="rounded-xl border border-[#e5eaf1] bg-white p-4">
-              <div className="text-[11px] text-[#64748b]">
-                Pengajuan Mandiri
-              </div>
-              <div className="mt-1 text-2xl font-bold text-[#0f172a]">
-                {pengajuanMandiri.length}
-              </div>
-            </div>
-          </section>
-
-          <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(340px,0.9fr)_minmax(0,1.4fr)]">
-            <section className="min-w-0 rounded-xl border border-[#e5eaf1] bg-white p-4 shadow-sm sm:p-5">
-              <h2 className="mb-4 font-bold text-[#0f172a]">
-                Daftar Pengajuan
-              </h2>
-
-              <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-[#f1f5f9] p-1">
-                {(["SEMUA", "REGULER", "MANDIRI"] as FilterJenis[]).map(
-                  (jenis) => (
-                    <button
-                      key={jenis}
-                      type="button"
-                      onClick={() => setFilterJenis(jenis)}
-                      className={`rounded-md px-2 py-2 text-[10px] font-semibold ${
-                        filterJenis === jenis
-                          ? "bg-white text-[#0f6fd1] shadow-sm"
-                          : "text-[#64748b]"
-                      }`}
-                    >
-                      {jenis === "SEMUA"
-                        ? "Semua"
-                        : jenis === "REGULER"
-                          ? "Reguler"
-                          : "Mandiri"}
-                    </button>
-                  )
-                )}
-              </div>
-
-              {(filterJenis === "SEMUA" || filterJenis === "REGULER") && (
-                <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50/40 p-3">
-                  <div className="mb-2 text-[10px] font-bold text-blue-800">
-                    FILTER REGULER
-                  </div>
-                  <input
-                    type="search"
-                    value={searchReguler}
-                    onChange={(event) => setSearchReguler(event.target.value)}
-                    placeholder="Cari mahasiswa atau program reguler..."
-                    className="mb-2 h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-xs outline-none focus:border-[#0f6fd1]"
-                  />
-                  <select
-                    value={statusReguler}
-                    onChange={(event) =>
-                      setStatusReguler(event.target.value as StatusFilter)
-                    }
-                    className="h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-xs outline-none focus:border-[#0f6fd1]"
-                  >
-                    <option value="MENUNGGU">Menunggu Screening</option>
-                    <option value="SEMUA">Semua Status</option>
-                    <option value="DISETUJUI">Disetujui</option>
-                    <option value="DITOLAK">Ditolak</option>
-                    <option value="PERLU_REVISI">Perlu Perbaikan</option>
-                    <option value="LAINNYA">Status Lainnya</option>
-                  </select>
+                <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-[#f1f5f9] p-1">
+                  {(["SEMUA", "REGULER", "MANDIRI"] as FilterJenis[]).map(
+                    (jenis) => (
+                      <button
+                        key={jenis}
+                        type="button"
+                        onClick={() => setFilterJenis(jenis)}
+                        className={`rounded-md px-2 py-2 text-[10px] font-semibold ${
+                          filterJenis === jenis
+                            ? "bg-white text-[#0f6fd1] shadow-sm"
+                            : "text-[#64748b]"
+                        }`}
+                      >
+                        {jenis === "SEMUA"
+                          ? "Semua"
+                          : jenis === "REGULER"
+                            ? "Reguler"
+                            : "Mandiri"}
+                      </button>
+                    )
+                  )}
                 </div>
-              )}
 
-              {(filterJenis === "SEMUA" || filterJenis === "MANDIRI") && (
-                <div className="mb-4 rounded-lg border border-purple-100 bg-purple-50/40 p-3">
-                  <div className="mb-2 text-[10px] font-bold text-purple-800">
-                    FILTER MANDIRI
-                  </div>
-                  <input
-                    type="search"
-                    value={searchMandiri}
-                    onChange={(event) => setSearchMandiri(event.target.value)}
-                    placeholder="Cari mahasiswa atau instansi mandiri..."
-                    className="mb-2 h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-xs outline-none focus:border-[#0f6fd1]"
-                  />
-                  <select
-                    value={statusMandiri}
-                    onChange={(event) =>
-                      setStatusMandiri(event.target.value as StatusFilter)
-                    }
-                    className="h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-xs outline-none focus:border-[#0f6fd1]"
-                  >
-                    <option value="MENUNGGU">Menunggu Verifikasi Admin</option>
-                    <option value="SEMUA">Semua Status</option>
-                    <option value="DISETUJUI">Disetujui</option>
-                    <option value="DITOLAK">Ditolak</option>
-                    <option value="PERLU_REVISI">Perlu Revisi</option>
-                    <option value="LAINNYA">Status Lainnya</option>
-                  </select>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Cari mahasiswa, program, atau instansi..."
+                  className="mb-2 h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-xs outline-none focus:border-[#0f6fd1]"
+                />
+
+                <select
+                  value={statusFilter}
+                  onChange={(event) =>
+                    setStatusFilter(event.target.value as StatusFilter)
+                  }
+                  className="mb-3 h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-xs outline-none focus:border-[#0f6fd1]"
+                >
+                  <option value="MENUNGGU">
+                    Menunggu Verifikasi Admin
+                  </option>
+                  <option value="SEMUA">Semua Status</option>
+                  <option value="DISETUJUI">Disetujui</option>
+                  <option value="DITOLAK">Ditolak</option>
+                </select>
+
+                <div className="mb-3 text-[10px] text-[#64748b]">
+                  Menampilkan {daftarAktifTampil.length} pengajuan aktif
                 </div>
-              )}
 
-              <div className="mb-3 text-[10px] text-[#64748b]">
-                Menampilkan {filteredPengajuan.length} pengajuan
-              </div>
+                <div className="flex flex-col gap-2">
+                  {daftarAktifTampil.map((item) => {
+                    const key = `${item.jenis}-${item.id}`;
+                    const active = selectedKey === key;
 
-              <div className="flex flex-col gap-2">
-                {filteredPengajuan.map((item) => {
-                  const key = `${item.jenis}-${item.id}`;
-                  const active = selectedKey === key;
-
-                  return (
-                    <button
-                      type="button"
-                      key={key}
-                      onClick={() => {
-                        setSelectedKey(key);
-                        setCatatan("");
-                        setError("");
-                        setSuccess("");
-                      }}
-                      className={`w-full rounded-lg border p-3 text-left transition ${
-                        active
-                          ? "border-[#0f6fd1] bg-[#eef6ff]"
-                          : "border-[#e5eaf1] hover:bg-slate-50"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="truncate text-xs font-bold text-[#0f172a]">
-                            {item.mahasiswa?.nama || "Mahasiswa"}
+                    return (
+                      <button
+                        type="button"
+                        key={key}
+                        onClick={() => pilihPengajuan(item)}
+                        className={`w-full rounded-lg border p-3 text-left transition ${
+                          active
+                            ? "border-[#0f6fd1] bg-[#eef6ff]"
+                            : "border-[#e5eaf1] hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-[#0f172a]">
+                              {item.mahasiswa?.nama || "Mahasiswa"}
+                            </div>
+                            <div className="mt-1 text-[10px] text-[#64748b]">
+                              {item.mahasiswa?.nim || "-"}
+                            </div>
                           </div>
-                          <div className="mt-1 text-[10px] text-[#64748b]">
-                            {item.mahasiswa?.nim || "-"}
-                          </div>
+
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-semibold ${statusClass(
+                              item.status
+                            )}`}
+                          >
+                            {statusLabel(item.status)}
+                          </span>
                         </div>
 
-                        <span
-                          className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-semibold ${statusClass(
-                            item.status
-                          )}`}
-                        >
-                          {statusLabel(item.status)}
-                        </span>
-                      </div>
+                        <div className="mt-2 flex items-center gap-2">
+                          <JenisBadge jenis={item.jenis} />
+                          <span className="truncate text-xs text-[#334155]">
+                            {item.nama_program}
+                          </span>
+                        </div>
 
-                      <div className="mt-2 flex items-center gap-2">
-                        <span
-                          className={`rounded px-2 py-1 text-[9px] font-bold ${
-                            item.jenis === "MANDIRI"
-                              ? "bg-purple-50 text-purple-700"
-                              : "bg-blue-50 text-blue-700"
-                          }`}
-                        >
-                          {item.jenis}
-                        </span>
-                        <span className="truncate text-xs text-[#334155]">
-                          {item.nama_program}
-                        </span>
-                      </div>
+                        <div className="mt-1 text-[10px] text-[#64748b]">
+                          {item.nama_instansi}
+                        </div>
+                        <div className="mt-2 text-[10px] text-[#94a3b8]">
+                          Diajukan {formatDate(item.tanggal_pengajuan)}
+                        </div>
+                      </button>
+                    );
+                  })}
 
-                      <div className="mt-1 text-[10px] text-[#64748b]">
-                        {item.nama_instansi}
-                      </div>
-                      <div className="mt-2 text-[10px] text-[#94a3b8]">
-                        Diajukan {formatDate(item.tanggal_pengajuan)}
-                      </div>
-                    </button>
-                  );
-                })}
+                  {daftarAktifTampil.length === 0 && (
+                    <div className="rounded-lg bg-[#f8fafc] px-3 py-8 text-center text-xs text-[#64748b]">
+                      Tidak ada pengajuan aktif untuk filter ini.
+                    </div>
+                  )}
+                </div>
+              </section>
 
-                {filteredPengajuan.length === 0 && (
-                  <div className="rounded-lg bg-[#f8fafc] px-3 py-8 text-center text-xs text-[#64748b]">
-                    Tidak ada pengajuan yang ditemukan dengan filter ini.
-                  </div>
-                )}
-              </div>
-            </section>
+              {/* RIWAYAT PENGAJUAN */}
+              <section className="rounded-xl border border-[#e5eaf1] bg-white p-4 shadow-sm sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-bold text-[#0f172a]">
+                    Riwayat Pengajuan
+                  </h2>
+                  <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">
+                    {riwayatPengajuan.length} data
+                  </span>
+                </div>
 
+                <p className="mb-3 mt-1 text-[10px] text-[#64748b]">
+                  Pengajuan yang sudah disetujui atau ditolak Admin.
+                </p>
+
+                {/* Filter jenis riwayat */}
+                <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-[#f1f5f9] p-1">
+                  {(["SEMUA", "REGULER", "MANDIRI"] as FilterJenis[]).map(
+                    (jenis) => (
+                      <button
+                        key={jenis}
+                        type="button"
+                        onClick={() => setFilterRiwayatJenis(jenis)}
+                        className={`rounded-md px-2 py-2 text-[10px] font-semibold ${
+                          filterRiwayatJenis === jenis
+                            ? "bg-white text-[#0f6fd1] shadow-sm"
+                            : "text-[#64748b]"
+                        }`}
+                      >
+                        {jenis === "SEMUA"
+                          ? "Semua"
+                          : jenis === "REGULER"
+                            ? "Reguler"
+                            : "Mandiri"}
+                      </button>
+                    )
+                  )}
+                </div>
+
+                {/* Pencarian khusus riwayat */}
+                <input
+                  type="search"
+                  value={searchRiwayat}
+                  onChange={(event) => setSearchRiwayat(event.target.value)}
+                  placeholder="Cari mahasiswa, posisi, atau instansi..."
+                  className="mb-2 h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-xs outline-none focus:border-[#0f6fd1]"
+                />
+
+                {/* Filter status riwayat */}
+                <select
+                  value={statusRiwayatFilter}
+                  onChange={(event) =>
+                    setStatusRiwayatFilter(
+                      event.target.value as RiwayatStatusFilter
+                    )
+                  }
+                  className="mb-3 h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-xs outline-none focus:border-[#0f6fd1]"
+                >
+                  <option value="SEMUA">Semua Status</option>
+                  <option value="DISETUJUI">Disetujui</option>
+                  <option value="DITOLAK">Ditolak</option>
+                </select>
+
+                <div className="mb-3 text-[10px] text-[#64748b]">
+                  Menampilkan {riwayatPengajuan.length} riwayat pengajuan
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {riwayatPengajuan.map((item) => {
+                    const key = `${item.jenis}-${item.id}`;
+                    const active = selectedKey === key;
+                    const decision = getAdminDecision(item);
+
+                    return (
+                      <button
+                        type="button"
+                        key={key}
+                        onClick={() => pilihPengajuan(item)}
+                        className={`w-full rounded-lg border p-3 text-left transition ${
+                          active
+                            ? "border-[#0f6fd1] bg-[#eef6ff]"
+                            : "border-[#e5eaf1] hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-[#0f172a]">
+                              {item.mahasiswa?.nama || "Mahasiswa"}
+                            </div>
+                            <div className="mt-1 text-[10px] text-[#64748b]">
+                              {item.mahasiswa?.nim || "-"}
+                            </div>
+                          </div>
+
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-semibold ${
+                              decision === "DISETUJUI"
+                                ? "bg-green-50 text-green-700"
+                                : "bg-red-50 text-red-700"
+                            }`}
+                          >
+                            {decision === "DISETUJUI"
+                              ? "Disetujui Admin"
+                              : "Ditolak Admin"}
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex items-center gap-2">
+                          <JenisBadge jenis={item.jenis} />
+                          <span className="truncate text-xs text-[#334155]">
+                            {item.nama_program}
+                          </span>
+                        </div>
+
+                        <div className="mt-1 text-[10px] text-[#64748b]">
+                          {item.nama_instansi}
+                        </div>
+
+                        <div className="mt-2 text-[10px] text-[#94a3b8]">
+                          Diajukan {formatDate(item.tanggal_pengajuan)}
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  {riwayatPengajuan.length === 0 && (
+                    <div className="rounded-lg bg-[#f8fafc] p-8 text-center text-xs text-[#64748b]">
+                      Belum ada riwayat pengajuan untuk filter ini.
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
+
+            {/* DETAIL PENGAJUAN */}
             <section className="min-w-0 rounded-xl border border-[#e5eaf1] bg-white p-4 shadow-sm sm:p-5">
               {!selectedPengajuan ? (
                 <div className="py-12 text-center text-xs text-[#64748b]">
@@ -810,15 +882,7 @@ export default function AdminPengajuanMagangPage() {
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                      <span
-                        className={`rounded-full px-3 py-1.5 text-[10px] font-semibold ${
-                          selectedPengajuan.jenis === "MANDIRI"
-                            ? "bg-purple-50 text-purple-700"
-                            : "bg-blue-50 text-blue-700"
-                        }`}
-                      >
-                        {selectedPengajuan.jenis}
-                      </span>
+                      <JenisBadge jenis={selectedPengajuan.jenis} />
                       <span
                         className={`rounded-full px-3 py-1.5 text-[10px] font-semibold ${statusClass(
                           selectedPengajuan.status
@@ -911,6 +975,7 @@ export default function AdminPengajuanMagangPage() {
                     </div>
                   )}
 
+                  {/* DOKUMEN */}
                   <div className="mt-5">
                     <h3 className="font-bold text-[#0f172a]">
                       Dokumen Persyaratan
@@ -969,6 +1034,7 @@ export default function AdminPengajuanMagangPage() {
                     </div>
                   </div>
 
+                  {/* KEPUTUSAN ADMIN ATAU RIWAYAT SCREENING */}
                   {isWaitingAdmin(selectedPengajuan) ? (
                     <div className="mt-5 border-t border-[#e5eaf1] pt-5">
                       <h3 className="font-bold text-[#0f172a]">
@@ -982,16 +1048,18 @@ export default function AdminPengajuanMagangPage() {
                       <textarea
                         rows={4}
                         value={catatan}
-                        onChange={(event) => setCatatan(event.target.value)}
+                        onChange={(event) =>
+                          setCatatan(event.target.value)
+                        }
                         placeholder="Tulis catatan atau alasan keputusan..."
                         className="w-full resize-y rounded-lg border border-[#cbd5e1] px-3 py-2.5 text-xs outline-none focus:border-[#0f6fd1]"
                       />
 
                       <p className="mt-1 text-[10px] text-[#64748b]">
-                        Catatan wajib diisi jika menolak atau meminta revisi.
+                        Catatan wajib diisi jika pengajuan ditolak.
                       </p>
 
-                      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <div className="mt-3 grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           disabled={submitting}
@@ -1001,24 +1069,13 @@ export default function AdminPengajuanMagangPage() {
                           {submitting ? "Menyimpan..." : "Setujui"}
                         </button>
 
-                        {selectedPengajuan.jenis === "MANDIRI" && (
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={() => handleReview("PERLU_REVISI")}
-                            className="min-h-10 rounded-lg border border-orange-200 bg-orange-50 px-3 text-xs font-semibold text-orange-700 hover:bg-orange-100 disabled:opacity-50"
-                          >
-                            Minta Revisi
-                          </button>
-                        )}
-
                         <button
                           type="button"
                           disabled={submitting}
                           onClick={() => handleReview("DITOLAK")}
                           className="min-h-10 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                         >
-                          Tolak Pengajuan
+                          {submitting ? "Menyimpan..." : "Tolak Pengajuan"}
                         </button>
                       </div>
                     </div>
@@ -1042,8 +1099,12 @@ export default function AdminPengajuanMagangPage() {
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <span className="text-xs font-semibold text-[#334155]">
-                                    {screening.tahap || "SCREENING"} ·{" "}
-                                    {screening.hasil.replaceAll("_", " ")}
+                                    {screening.tahap ||
+                                      (screening.admin ||
+                                      screening.admin_prodi
+                                        ? "ADMIN"
+                                        : "DOSEN")}{" "}
+                                    · {screening.hasil.replaceAll("_", " ")}
                                   </span>
                                   <span className="text-[10px] text-[#94a3b8]">
                                     {formatDate(screening.tanggal_screening)}
@@ -1075,6 +1136,20 @@ export default function AdminPengajuanMagangPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+function JenisBadge({ jenis }: { jenis: Jenis }) {
+  return (
+    <span
+      className={`shrink-0 rounded px-2 py-1 text-[9px] font-bold ${
+        jenis === "MANDIRI"
+          ? "bg-purple-50 text-purple-700"
+          : "bg-blue-50 text-blue-700"
+      }`}
+    >
+      {jenis}
+    </span>
   );
 }
 

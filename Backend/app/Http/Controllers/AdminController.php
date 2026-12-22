@@ -201,6 +201,7 @@ class AdminController extends Controller
             'data' => $program->load('instansi:id_instansi,nama_instansi'),
         ], 200);
     }
+    
     public function daftarPengajuanMagangMandiri(Request $request)
     {
         $admin = $request->user()->adminProdi;
@@ -212,25 +213,22 @@ class AdminController extends Controller
         }
 
         $pengajuan = PengajuanMagangMandiri::with([
-            'mahasiswa:id_mahasiswa,nim,nama,email,prodi',
+            'mahasiswa:id_mahasiswa,nim,nama,email,prodi,angkatan',
             'dosen:id_dosen,nama,nidn',
             'dokumen',
             'screening.admin',
             'screening.dosen',
         ])
-        ->whereIn('status', [
-            'MENUNGGU_VERIFIKASI_ADMIN',
-            'PERLU_REVISI_ADMIN',
-        ])
         ->orderByDesc('created_at')
         ->get();
 
         return response()->json([
-            'message' => 'Berhasil mengambil daftar pengajuan magang mandiri!',
+            'message' => 'Berhasil mengambil seluruh daftar pengajuan magang mandiri!',
             'total' => $pengajuan->count(),
             'data' => $pengajuan,
         ], 200);
     }
+
 
     public function showPengajuanMagangMandiri(Request $request, $id)
     {
@@ -341,7 +339,7 @@ class AdminController extends Controller
     }
 
         // ========================================
-    // ADMIN - DAFTAR PENGAJUAN MAGANG REGULER
+    // ADMIN - DAFTAR SELURUH PENGAJUAN MAGANG REGULER
     // ========================================
     public function daftarPengajuanMagang(Request $request)
     {
@@ -362,15 +360,18 @@ class AdminController extends Controller
             'screenings.adminProdi',
             'screenings.dosen',
         ])
-            ->where('status', 'MENUNGGU_SCREENING')
-            ->whereDoesntHave('screenings', function ($query) {
-                $query->whereNotNull('id_admin');
-            })
+
+            ->whereIn('status', [
+                'DISETUJUI_DOSEN',
+                'DISETUJUI_ADMIN',
+                'DITOLAK_ADMIN',
+            ])
+
             ->orderByDesc('tanggal_pengajuan')
             ->get();
 
         return response()->json([
-            'message' => 'Berhasil mengambil daftar pengajuan magang reguler!',
+            'message' => 'Berhasil mengambil seluruh daftar pengajuan magang reguler!',
             'total' => $pengajuan->count(),
             'data' => $pengajuan,
         ], 200);
@@ -448,7 +449,7 @@ class AdminController extends Controller
                 return 'NOT_FOUND';
             }
 
-            if ($pengajuan->status !== 'MENUNGGU_SCREENING') {
+            if ($pengajuan->status !== 'DISETUJUI_DOSEN') {
                 return 'INVALID_STATUS';
             }
 
@@ -476,11 +477,14 @@ class AdminController extends Controller
 
             // Jika disetujui, pengajuan tetap menunggu screening Dosen.
             // Jika ditolak, pengajuan berhenti di tahap Admin.
-            if ($validated['hasil'] === 'DITOLAK') {
-                $pengajuan->update([
-                    'status' => 'DITOLAK_ADMIN',
-                ]);
-            }
+
+            $statusBaru = $validated['hasil'] === 'DISETUJUI'
+                ? 'DISETUJUI_ADMIN'
+                : 'DITOLAK_ADMIN';
+
+            $pengajuan->update([
+                'status' => $statusBaru,
+            ]);
 
             return $pengajuan->fresh([
                 'mahasiswa',
